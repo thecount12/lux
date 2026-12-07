@@ -101,6 +101,70 @@ struct ServerTests {
         #expect(!output.contains("never"))
     }
 
+    @Test("getHost matches Host; global get is fallback")
+    func getHostRoute() {
+        let (result, output) = run(#"""
+        fun site(req, res) {
+          res.send("site:" + req.host);
+        }
+        fun any(req, res) {
+          res.send("any");
+        }
+        var server = Server(9994);
+        server.getHost("a.example", "/x", site);
+        server.get("/x", any);
+        var a = server.handle("GET", "/x", "", "a.example");
+        var b = server.handle("GET", "/x", "", "other");
+        print a.body;
+        print b.body;
+        """#)
+        #expect(result == .ok)
+        #expect(output.contains("site:a.example"))
+        #expect(output.contains("any"))
+    }
+
+    @Test("vhost serves per-host static root before routes")
+    func vhostStatic() {
+        SandboxFS.resetToDocuments()
+        let root = SandboxFS.rootURL
+        let siteA = root.appendingPathComponent("site-a", isDirectory: true)
+        try? FileManager.default.createDirectory(at: siteA, withIntermediateDirectories: true)
+        try? "<h1>A</h1>".write(
+            to: siteA.appendingPathComponent("index.html"),
+            atomically: true,
+            encoding: .utf8
+        )
+        defer {
+            try? FileManager.default.removeItem(at: siteA)
+            SandboxFS.resetToDocuments()
+        }
+
+        let (result, output) = run(#"""
+        fun miss(req, res) {
+          res.send("route");
+        }
+        var server = Server(9993);
+        server.vhost("a.example", "site-a");
+        server.get("/", miss);
+        var out = server.handle("GET", "/", "", "a.example");
+        print out.body;
+        """#)
+        #expect(result == .ok)
+        #expect(output.contains("<h1>A</h1>"))
+        #expect(!output.contains("route"))
+    }
+
+    @Test("workers is a no-op and chains")
+    func workersNoop() {
+        let (result, output) = run("""
+        var server = Server(9992);
+        server.workers(4);
+        print "ok";
+        """)
+        #expect(result == .ok)
+        #expect(output.contains("ok"))
+    }
+
     /// Live socket I/O under parallel Swift Testing can abort the process; run alone to verify.
     @Test("Server.start and stop with live GET", .enabled(if: ProcessInfo.processInfo.environment["LUX_HTTP_LIVE"] == "1"))
     func startStop() throws {

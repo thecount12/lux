@@ -13,6 +13,7 @@ struct ContentView: View {
     @State private var newFileName = "script.lux"
     @State private var showFind = false
     @State private var revealLine: Int? = nil
+    @State private var showingFolderPicker = false
 
     var body: some View {
         NavigationSplitView {
@@ -66,10 +67,30 @@ struct ContentView: View {
             model.run()
         }
         .onReceive(NotificationCenter.default.publisher(for: .luxOpenProject)) { _ in
-            model.openProjectFolder()
+            model.requestFolderPicker()
         }
         .onReceive(NotificationCenter.default.publisher(for: .luxFind)) { _ in
             showFind = true
+        }
+        .onChange(of: model.wantsFolderPicker) { _, wants in
+            if wants {
+                showingFolderPicker = true
+                model.wantsFolderPicker = false
+            }
+        }
+        .fileImporter(
+            isPresented: $showingFolderPicker,
+            allowedContentTypes: [.folder],
+            allowsMultipleSelection: false
+        ) { result in
+            switch result {
+            case .success(let urls):
+                if let url = urls.first {
+                    model.openImportedFolder(url)
+                }
+            case .failure(let error):
+                model.status = "Open Folder failed: \(error.localizedDescription)"
+            }
         }
         .alert("New script", isPresented: $showingNewFile) {
             TextField("name.lux", text: $newFileName)
@@ -83,15 +104,15 @@ struct ContentView: View {
 
     private var fileSidebar: some View {
         VStack(spacing: 0) {
-            #if os(macOS)
             HStack(spacing: 8) {
-                Button("Open Folder…") { model.openProjectFolder() }
+                Button("Open Folder…") { model.requestFolderPicker() }
                 Button("Documents") { model.useDocuments() }
             }
+            #if os(macOS)
             .buttonStyle(.borderless)
+            #endif
             .padding(8)
             Divider()
-            #endif
 
             List(selection: Binding(
                 get: { model.selectedFile },

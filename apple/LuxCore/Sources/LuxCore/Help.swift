@@ -34,7 +34,7 @@ enum LuxHelp {
         Doc(name: "httpRequest", signature: "httpRequest(method, url, [body], [headers])", description: "Generic HTTP request. headers may be a dict.", category: "HTTP"),
         Doc(name: "httpServe", signature: "httpServe(port, [subdir])", description: "Start a background static-file HTTP server from the project root.", category: "HTTP"),
         Doc(name: "httpStop", signature: "httpStop()", description: "Stop httpServe / Server listeners.", category: "HTTP"),
-        Doc(name: "Server", signature: "Server(port)", description: "HTTP server with .get/.post/.use/.static/.start/.handle/.stop (Apple: no fork workers/vhost yet).", category: "HTTP"),
+        Doc(name: "Server", signature: "Server(port)", description: "HTTP server with .get/.post/.getHost/.postHost/.use/.static/.vhost/.start/.handle/.stop. workers(n) is a no-op on Apple (no fork).", category: "HTTP"),
         Doc(name: "sha256", signature: "sha256(text)", description: "Compute SHA-256 hex digest.", category: "Crypto"),
         Doc(name: "hmacSha256", signature: "hmacSha256(key, text)", description: "Compute HMAC-SHA256 hex digest.", category: "Crypto"),
         Doc(name: "dbConnect", signature: "dbConnect(\"sqlite\", path)", description: "Open a SQLite DB under the project root; returns a handle.", category: "Database"),

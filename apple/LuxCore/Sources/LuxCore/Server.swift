@@ -25,12 +25,15 @@ enum ServerBootstrap {
             store.serverClass.methods["init"] = .native(LuxNative(name: "init", arity: 2, body: serverInit))
             store.serverClass.methods["get"] = .native(LuxNative(name: "get", arity: nil, body: serverGet))
             store.serverClass.methods["post"] = .native(LuxNative(name: "post", arity: nil, body: serverPost))
+            store.serverClass.methods["getHost"] = .native(LuxNative(name: "getHost", arity: nil, body: serverGetHost))
+            store.serverClass.methods["postHost"] = .native(LuxNative(name: "postHost", arity: nil, body: serverPostHost))
             store.serverClass.methods["static"] = .native(LuxNative(name: "static", arity: 2, body: serverStatic))
+            store.serverClass.methods["vhost"] = .native(LuxNative(name: "vhost", arity: 3, body: serverVhost))
             store.serverClass.methods["use"] = .native(LuxNative(name: "use", arity: 2, body: serverUse))
             store.serverClass.methods["start"] = .native(LuxNative(name: "start", arity: 1, body: serverStart))
             store.serverClass.methods["stop"] = .native(LuxNative(name: "stop", arity: 1, body: serverStop))
             store.serverClass.methods["handle"] = .native(LuxNative(name: "handle", arity: nil, body: serverHandle))
-            // no-op workers() so posix samples don't crash
+            // no-op workers() — Apple cannot fork; samples that call it still chain
             store.serverClass.methods["workers"] = .native(LuxNative(name: "workers", arity: 2) { args in
                 args[0]
             })
@@ -138,18 +141,38 @@ enum ServerBootstrap {
         server.fields["port"] = .number(port)
         server.fields["_routes"] = .array(LuxArray())
         server.fields["_middleware"] = .array(LuxArray())
+        server.fields["_vhosts"] = .array(LuxArray())
         return args[0]
     }
 
     private static func serverGet(args: [Value]) throws -> Value {
-        try addRoute(args: args, method: "GET")
+        try addRoute(args: args, method: "GET", host: nil)
     }
 
     private static func serverPost(args: [Value]) throws -> Value {
-        try addRoute(args: args, method: "POST")
+        try addRoute(args: args, method: "POST", host: nil)
     }
 
-    private static func addRoute(args: [Value], method: String) throws -> Value {
+    private static func serverGetHost(args: [Value]) throws -> Value {
+        guard args.count >= 4, case .string(let host) = args[1] else {
+            throw NativeError.message("Server.getHost(host, path, handler) expects a host string.")
+        }
+        // Rewrite to [server, path, handler] + host
+        var rewritten = [args[0], args[2]]
+        if args.count > 3 { rewritten.append(args[3]) }
+        return try addRoute(args: rewritten, method: "GET", host: host)
+    }
+
+    private static func serverPostHost(args: [Value]) throws -> Value {
+        guard args.count >= 4, case .string(let host) = args[1] else {
+            throw NativeError.message("Server.postHost(host, path, handler) expects a host string.")
+        }
+        var rewritten = [args[0], args[2]]
+        if args.count > 3 { rewritten.append(args[3]) }
+        return try addRoute(args: rewritten, method: "POST", host: host)
+    }
+
+    private static func addRoute(args: [Value], method: String, host: String?) throws -> Value {
         guard args.count >= 3,
               case .instance(let server) = args[0],
               case .string(let path) = args[1] else {
@@ -166,6 +189,9 @@ enum ServerBootstrap {
         entry.fields["method"] = .string(method)
         entry.fields["path"] = .string(path)
         entry.fields["handler"] = handler
+        if let host {
+            entry.fields["host"] = .string(host.lowercased())
+        }
         guard case .array(let routes) = server.fields["_routes"] else {
             let arr = LuxArray([.instance(entry)])
             server.fields["_routes"] = .array(arr)
@@ -181,6 +207,25 @@ enum ServerBootstrap {
         }
         server.fields["_static_dir"] = .string(dir)
         return .nil
+    }
+
+    /// server.vhost(host, root) — per-Host static document root.
+    private static func serverVhost(args: [Value]) throws -> Value {
+        guard args.count >= 3,
+              case .instance(let server) = args[0],
+              case .string(let host) = args[1],
+              case .string(let root) = args[2] else {
+            return .nil
+        }
+        let entry = LuxInstance(klass: LuxClass(name: "VHost"))
+        entry.fields["host"] = .string(host.lowercased())
+        entry.fields["root"] = .string(root)
+        if case .array(let arr) = server.fields["_vhosts"] {
+            arr.elements.append(.instance(entry))
+        } else {
+            server.fields["_vhosts"] = .array(LuxArray([.instance(entry)]))
+        }
+        return args[0]
     }
 
     /// server.use(middleware) — middleware is `fun(req, res, next)`.
@@ -223,7 +268,7 @@ enum ServerBootstrap {
         return .bool(true)
     }
 
-    /// server.handle(method, path, [body]) — in-process dispatch (tests / Lambda-style).
+    /// server.handle(method, path, [body], [host], [authorization]) — in-process dispatch.
     private static func serverHandle(args: [Value]) throws -> Value {
         guard args.count >= 3,
               case .instance(let server) = args[0],
@@ -236,6 +281,18 @@ enum ServerBootstrap {
             body = b
         } else {
             body = ""
+        }
+        let host: String
+        if args.count >= 5, case .string(let h) = args[4] {
+            host = stripHostPort(h)
+        } else {
+            host = ""
+        }
+        let authorization: String
+        if args.count >= 6, case .string(let a) = args[5] {
+            authorization = a
+        } else {
+            authorization = ""
         }
         guard let vm = NativeHost.current else {
             throw NativeError.message("Server.handle() requires an active VM.")
@@ -250,6 +307,8 @@ enum ServerBootstrap {
             method: method.uppercased(),
             path: stripQuery(path),
             body: body,
+            host: host,
+            authorization: authorization,
             res: res
         )
         let out = LuxInstance(klass: LuxClass(name: "HandleResult"))
@@ -401,6 +460,9 @@ public enum LuxRoutedServer {
             body = ""
         }
 
+        let host = stripHostPort(httpHeader(request, name: "Host") ?? "")
+        let authorization = httpHeader(request, name: "Authorization") ?? ""
+
         state.lock.lock()
         let server = state.server
         let vm = state.vm
@@ -413,7 +475,16 @@ public enum LuxRoutedServer {
         res.fields["_body"] = .string("")
         res.fields["_contentType"] = .string("text/plain")
 
-        dispatch(server: server, vm: vm, method: method, path: path, body: body, res: res)
+        dispatch(
+            server: server,
+            vm: vm,
+            method: method,
+            path: path,
+            body: body,
+            host: host,
+            authorization: authorization,
+            res: res
+        )
 
         // If handler never called send/json, emit a default from buffered fields.
         if res.fields["_headerSent"] == nil {
@@ -440,15 +511,30 @@ public enum LuxRoutedServer {
         method: String,
         path: String,
         body: String,
+        host: String = "",
+        authorization: String = "",
         res: LuxInstance
     ) {
-        if let handler = findHandler(server: server, method: method, path: path) {
+        let hostKey = host.lowercased()
+
+        // GET static before routes: vhost root if Host matches, else global static (posix order).
+        if method == "GET" {
+            let staticDir = vhostRoot(server: server, host: hostKey) ?? {
+                if case .string(let dir) = server.fields["_static_dir"] { return dir }
+                return nil
+            }()
+            if let dir = staticDir, serveStatic(dir: dir, path: path, res: res) {
+                return
+            }
+        }
+
+        if let handler = findHandler(server: server, method: method, path: path, host: hostKey) {
             let req = LuxInstance(klass: LuxClass(name: "Req"))
             req.fields["method"] = .string(method)
             req.fields["path"] = .string(path)
             req.fields["body"] = .string(body)
-            req.fields["host"] = .string("")
-            req.fields["authorization"] = .string("")
+            req.fields["host"] = .string(hostKey)
+            req.fields["authorization"] = .string(authorization)
 
             let middlewares: [Value]
             if case .array(let arr) = server.fields["_middleware"] {
@@ -481,13 +567,6 @@ public enum LuxRoutedServer {
             return
         }
 
-        // Static fallback
-        if method == "GET", case .string(let dir) = server.fields["_static_dir"] {
-            if serveStatic(dir: dir, path: path, res: res) {
-                return
-            }
-        }
-
         res.fields["_statusCode"] = .number(404)
         res.fields["_contentType"] = .string("application/json")
         res.fields["_body"] = .string("{\"error\":\"Not Found\"}")
@@ -502,13 +581,33 @@ public enum LuxRoutedServer {
         }
     }
 
-    private static func findHandler(server: LuxInstance, method: String, path: String) -> Value? {
+    /// Prefer host-scoped routes when Host is set; otherwise match global routes (no host field).
+    private static func findHandler(server: LuxInstance, method: String, path: String, host: String) -> Value? {
         guard case .array(let routes) = server.fields["_routes"] else { return nil }
+        var global: Value?
         for element in routes.elements {
             guard case .instance(let entry) = element else { continue }
             guard case .string(let m) = entry.fields["method"], m == method else { continue }
             guard case .string(let p) = entry.fields["path"], p == path else { continue }
-            return entry.fields["handler"]
+            if case .string(let routeHost) = entry.fields["host"] {
+                if !host.isEmpty, routeHost == host {
+                    return entry.fields["handler"]
+                }
+                continue
+            }
+            if global == nil {
+                global = entry.fields["handler"]
+            }
+        }
+        return global
+    }
+
+    private static func vhostRoot(server: LuxInstance, host: String) -> String? {
+        guard !host.isEmpty, case .array(let arr) = server.fields["_vhosts"] else { return nil }
+        for element in arr.elements {
+            guard case .instance(let entry) = element else { continue }
+            guard case .string(let h) = entry.fields["host"], h == host else { continue }
+            if case .string(let root) = entry.fields["root"] { return root }
         }
         return nil
     }
@@ -645,6 +744,28 @@ private func stripQuery(_ path: String) -> String {
         return String(path[..<q])
     }
     return path
+}
+
+private func stripHostPort(_ host: String) -> String {
+    let trimmed = host.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    if trimmed.hasPrefix("["), let end = trimmed.firstIndex(of: "]") {
+        return String(trimmed[trimmed.index(after: trimmed.startIndex)..<end])
+    }
+    if let colon = trimmed.firstIndex(of: ":"), !trimmed.contains("]") {
+        return String(trimmed[..<colon])
+    }
+    return trimmed
+}
+
+private func httpHeader(_ request: String, name: String) -> String? {
+    let target = name.lowercased() + ":"
+    for rawLine in request.split(whereSeparator: { $0 == "\r" || $0 == "\n" }) {
+        let line = String(rawLine)
+        guard line.lowercased().hasPrefix(target) else { continue }
+        let value = line.dropFirst(target.count).trimmingCharacters(in: .whitespaces)
+        return String(value)
+    }
+    return nil
 }
 
 private func httpResponseData(status: Int, contentType: String, extraHeaders: String, body: Data) -> Data {

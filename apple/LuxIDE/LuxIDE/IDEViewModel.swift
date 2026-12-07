@@ -88,24 +88,55 @@ final class IDEViewModel {
     }
 
     private func restoreBookmark(_ data: Data) {
-        #if os(macOS)
         var stale = false
+        #if os(macOS)
+        let resolveOptions: URL.BookmarkResolutionOptions = [.withSecurityScope]
+        #else
+        let resolveOptions: URL.BookmarkResolutionOptions = []
+        #endif
         guard let url = try? URL(
             resolvingBookmarkData: data,
-            options: [.withSecurityScope],
+            options: resolveOptions,
             relativeTo: nil,
             bookmarkDataIsStale: &stale
         ) else { return }
         guard url.startAccessingSecurityScopedResource() else { return }
         applyRoot(url, securityScoped: true)
-        if stale, let fresh = try? url.bookmarkData(
-            options: .withSecurityScope,
+        if stale {
+            persistBookmark(for: url)
+        }
+    }
+
+    private func persistBookmark(for url: URL) {
+        #if os(macOS)
+        let options: URL.BookmarkCreationOptions = .withSecurityScope
+        #else
+        let options: URL.BookmarkCreationOptions = []
+        #endif
+        if let bookmark = try? url.bookmarkData(
+            options: options,
             includingResourceValuesForKeys: nil,
             relativeTo: nil
         ) {
-            UserDefaults.standard.set(fresh, forKey: "lux.projectBookmark")
+            UserDefaults.standard.set(bookmark, forKey: "lux.projectBookmark")
         }
-        #endif
+    }
+
+    /// Apply a folder chosen via NSOpenPanel (macOS) or fileImporter (iPad/visionOS).
+    func openImportedFolder(_ url: URL) {
+        let scoped = url.startAccessingSecurityScopedResource()
+        applyRoot(url, securityScoped: scoped)
+        persistBookmark(for: url)
+
+        selectedFile = nil
+        source = ""
+        isDirty = false
+        errorLines = []
+        refreshFiles()
+        if let first = files.first {
+            openFile(first)
+        }
+        status = "Opened project \(projectLabel) (\(files.count) .lux files)"
     }
 
     func openProjectFolder() {
@@ -117,28 +148,19 @@ final class IDEViewModel {
         panel.message = "Choose a Lux project folder (e.g. your lux repo, examples/, or tests/)"
         panel.prompt = "Open"
         guard panel.runModal() == .OK, let url = panel.url else { return }
+        openImportedFolder(url)
+        #endif
+        // iOS / visionOS: ContentView presents fileImporter via `wantsFolderPicker`.
+    }
 
-        let scoped = url.startAccessingSecurityScopedResource()
-        applyRoot(url, securityScoped: scoped)
-        if let bookmark = try? url.bookmarkData(
-            options: .withSecurityScope,
-            includingResourceValuesForKeys: nil,
-            relativeTo: nil
-        ) {
-            UserDefaults.standard.set(bookmark, forKey: "lux.projectBookmark")
-        }
+    /// Set by ContentView; iPad/visionOS Open Folder… flips this so the importer can show.
+    var wantsFolderPicker = false
 
-        selectedFile = nil
-        source = ""
-        isDirty = false
-        errorLines = []
-        refreshFiles()
-        if let first = files.first {
-            openFile(first)
-        }
-        status = "Opened project \(projectLabel) (\(files.count) .lux files)"
+    func requestFolderPicker() {
+        #if os(macOS)
+        openProjectFolder()
         #else
-        status = "Open Project Folder is available on macOS"
+        wantsFolderPicker = true
         #endif
     }
 
