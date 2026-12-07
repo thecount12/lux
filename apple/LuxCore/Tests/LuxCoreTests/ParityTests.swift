@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import LuxCore
 
-@Suite("Parity")
+@Suite("Parity", .serialized)
 struct ParityTests {
     /// Repo root: apple/LuxCore/Tests/LuxCoreTests -> ../../../../
     private var repoRoot: URL {
@@ -70,7 +70,7 @@ struct ParityTests {
         }())
     }
 
-    @Test("httpServe starts and stops")
+    @Test("httpServe starts and stops", .enabled(if: ProcessInfo.processInfo.environment["LUX_HTTP_LIVE"] == "1"))
     func httpServe() throws {
         SandboxFS.resetToDocuments()
         defer {

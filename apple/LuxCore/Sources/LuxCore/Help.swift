@@ -33,7 +33,8 @@ enum LuxHelp {
         Doc(name: "httpPost", signature: "httpPost(url, body)", description: "HTTP POST with a string body.", category: "HTTP"),
         Doc(name: "httpRequest", signature: "httpRequest(method, url, [body], [headers])", description: "Generic HTTP request. headers may be a dict.", category: "HTTP"),
         Doc(name: "httpServe", signature: "httpServe(port, [subdir])", description: "Start a background static-file HTTP server from the project root.", category: "HTTP"),
-        Doc(name: "httpStop", signature: "httpStop()", description: "Stop the background HTTP server.", category: "HTTP"),
+        Doc(name: "httpStop", signature: "httpStop()", description: "Stop httpServe / Server listeners.", category: "HTTP"),
+        Doc(name: "Server", signature: "Server(port)", description: "HTTP server with .get/.post/.getHost/.postHost/.use/.static/.vhost/.start/.handle/.stop. workers(n) is a no-op on Apple (no fork).", category: "HTTP"),
         Doc(name: "sha256", signature: "sha256(text)", description: "Compute SHA-256 hex digest.", category: "Crypto"),
         Doc(name: "hmacSha256", signature: "hmacSha256(key, text)", description: "Compute HMAC-SHA256 hex digest.", category: "Crypto"),
         Doc(name: "dbConnect", signature: "dbConnect(\"sqlite\", path)", description: "Open a SQLite DB under the project root; returns a handle.", category: "Database"),
@@ -137,9 +138,8 @@ enum LuxHelp {
             for s in suggestions.prefix(8) {
                 print("  \(s)\n")
             }
-        } else if name == "httpServer" || name == "Server" {
-            print("Did you mean:\n  httpServe\n  httpStop\n")
-            print("  (Full posix Server() routing is not on Apple; use httpServe for static files.)\n")
+        } else if name == "httpServer" {
+            print("Did you mean:\n  httpServe\n  Server\n  httpStop\n")
         }
     }
 
@@ -162,16 +162,18 @@ enum LuxHelp {
     }
 }
 
-/// Thread-local-ish VM pointer so natives like `help` can print and read globals.
+/// Per-thread VM pointer so parallel tests / HTTP threads don't clobber each other.
 enum NativeHost {
-    private final class Box: @unchecked Sendable {
-        weak var vm: VM?
-    }
-
-    private static let box = Box()
+    private static let key = "lux.NativeHost.vm"
 
     static var current: VM? {
-        get { box.vm }
-        set { box.vm = newValue }
+        get { Thread.current.threadDictionary[key] as? VM }
+        set {
+            if let newValue {
+                Thread.current.threadDictionary[key] = newValue
+            } else {
+                Thread.current.threadDictionary.removeObject(forKey: key)
+            }
+        }
     }
 }

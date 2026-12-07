@@ -22,6 +22,10 @@ public final class VM: @unchecked Sendable {
 
     public var onOutput: (String) -> Void
 
+    /// Serializes interpret + HTTP handler re-entry (Server routes).
+    /// Recursive so a handler can run while `start()` is still under `run()`'s lock.
+    let lock = NSRecursiveLock()
+
     private var stack: [Value] = []
     private var frames: [CallFrame] = []
     private var globals: [String: Value] = [:]
@@ -64,6 +68,9 @@ public final class VM: @unchecked Sendable {
     /// Execute an already-compiled script function.
     @discardableResult
     public func run(_ function: LuxFunction) -> InterpretResult {
+        lock.lock()
+        defer { lock.unlock() }
+
         runtimeErrorMessage = nil
         stack.removeAll(keepingCapacity: true)
         frames.removeAll(keepingCapacity: true)
@@ -78,6 +85,31 @@ public final class VM: @unchecked Sendable {
         push(.closure(closure))
         guard call(closure, argCount: 0) else {
             return .runtimeError(runtimeErrorMessage ?? "Call failed.")
+        }
+        return execute()
+    }
+
+    /// Call a Lux function/closure/native from outside (HTTP route handlers).
+    @discardableResult
+    public func callFunction(_ callee: Value, arguments: [Value]) -> InterpretResult {
+        lock.lock()
+        defer { lock.unlock() }
+
+        let savedHost = NativeHost.current
+        NativeHost.current = self
+        defer { NativeHost.current = savedHost }
+
+        runtimeErrorMessage = nil
+        push(callee)
+        for arg in arguments {
+            push(arg)
+        }
+        guard callValue(peek(arguments.count), argCount: arguments.count) else {
+            while stack.count > 0 && frames.isEmpty {
+                // leave stack as-is on failure after partial pops inside callValue
+                break
+            }
+            return .runtimeError(runtimeErrorMessage ?? "Handler call failed.")
         }
         return execute()
     }
@@ -135,7 +167,7 @@ public final class VM: @unchecked Sendable {
                     return call(closure, argCount: argCount)
                 }
                 if case .native(let native) = initializer {
-                    return callNative(native, argCount: argCount + 1)
+                    return callNativeMethod(native, argCountIncludingReceiver: argCount + 1)
                 }
             } else if argCount != 0 {
                 runtimeError("Expected 0 arguments but got \(argCount).")
@@ -167,6 +199,22 @@ public final class VM: @unchecked Sendable {
         let args = Array(stack[start..<stack.count])
         for _ in 0..<argCount { pop() }
         pop() // callee
+        return finishNative(native, args: args)
+    }
+
+    /// Native class method / initializer: stack is `[receiver, args…]` with no callee slot.
+    private func callNativeMethod(_ native: LuxNative, argCountIncludingReceiver: Int) -> Bool {
+        if let arity = native.arity, arity != argCountIncludingReceiver {
+            runtimeError("Expected \(arity) arguments but got \(argCountIncludingReceiver).")
+            return false
+        }
+        let start = stack.count - argCountIncludingReceiver
+        let args = Array(stack[start..<stack.count])
+        for _ in 0..<argCountIncludingReceiver { pop() }
+        return finishNative(native, args: args)
+    }
+
+    private func finishNative(_ native: LuxNative, args: [Value]) -> Bool {
         do {
             push(try native.body(args))
             return true
@@ -188,7 +236,8 @@ public final class VM: @unchecked Sendable {
             return call(closure, argCount: argCount)
         }
         if case .native(let native) = method {
-            return callNative(native, argCount: argCount + 1)
+            // Stack is [receiver, args...] — no separate callee slot.
+            return callNativeMethod(native, argCountIncludingReceiver: argCount + 1)
         }
         runtimeError("Undefined property '\(name)'.")
         return false

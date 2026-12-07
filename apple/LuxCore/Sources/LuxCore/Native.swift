@@ -30,36 +30,29 @@ enum NativeError: Error, CustomStringConvertible {
 /// Project-rooted path helpers for file natives.
 /// Default root is the app Documents folder; macOS IDE can point this at a
 /// posix lux checkout so the same `.lux` files run in both worlds.
+/// Root is thread-local so parallel tests don't clobber each other.
 public enum SandboxFS {
-    private final class Store: @unchecked Sendable {
-        var root: URL?
-        let lock = NSLock()
-    }
-
-    private static let store = Store()
+    private static let rootKey = "lux.SandboxFS.root"
 
     public static var documentsURL: URL {
         FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
     }
 
-    /// Active project / sandbox root (Documents unless overridden).
+    /// Active project / sandbox root (Documents unless overridden on this thread).
     public static var rootURL: URL {
         get {
-            store.lock.lock()
-            defer { store.lock.unlock() }
-            return (store.root ?? documentsURL).standardizedFileURL
+            if let path = Thread.current.threadDictionary[rootKey] as? String {
+                return URL(fileURLWithPath: path).standardizedFileURL
+            }
+            return documentsURL.standardizedFileURL
         }
         set {
-            store.lock.lock()
-            defer { store.lock.unlock() }
-            store.root = newValue.standardizedFileURL
+            Thread.current.threadDictionary[rootKey] = newValue.standardizedFileURL.path
         }
     }
 
     public static func resetToDocuments() {
-        store.lock.lock()
-        defer { store.lock.unlock() }
-        store.root = nil
+        Thread.current.threadDictionary.removeObject(forKey: rootKey)
     }
 
     /// Resolve a relative path under the project root. Rejects `..` escapes.
@@ -86,6 +79,7 @@ enum NativeBootstrap {
         for native in allNatives {
             globals[native.name] = .native(native)
         }
+        ServerBootstrap.install(into: &globals)
     }
 
     static var allNatives: [LuxNative] {
@@ -236,6 +230,7 @@ enum NativeBootstrap {
             },
             LuxNative(name: "httpStop", arity: 0) { _ in
                 LuxHTTPServer.stop()
+                LuxRoutedServer.stop()
                 if let vm = NativeHost.current {
                     vm.emit("HTTP server stopped.\n")
                 }

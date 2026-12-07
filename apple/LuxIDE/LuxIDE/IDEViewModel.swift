@@ -23,9 +23,13 @@ final class IDEViewModel {
     var projectLabel: String = "Documents"
     var findQuery: String = ""
     var findStatus: String = ""
+    /// True while a background `Server` / `httpServe` from the last Run is still up.
+    var serverLive = false
 
     private var projectRoot: URL
     private var securityScoped = false
+    /// Kept alive so `print` from HTTP handlers still reaches the console after Run ends.
+    private var activeVM: VM?
 
     private let defaultSource = """
         // Lux on Apple — Cmd+R to run
@@ -84,24 +88,55 @@ final class IDEViewModel {
     }
 
     private func restoreBookmark(_ data: Data) {
-        #if os(macOS)
         var stale = false
+        #if os(macOS)
+        let resolveOptions: URL.BookmarkResolutionOptions = [.withSecurityScope]
+        #else
+        let resolveOptions: URL.BookmarkResolutionOptions = []
+        #endif
         guard let url = try? URL(
             resolvingBookmarkData: data,
-            options: [.withSecurityScope],
+            options: resolveOptions,
             relativeTo: nil,
             bookmarkDataIsStale: &stale
         ) else { return }
         guard url.startAccessingSecurityScopedResource() else { return }
         applyRoot(url, securityScoped: true)
-        if stale, let fresh = try? url.bookmarkData(
-            options: .withSecurityScope,
+        if stale {
+            persistBookmark(for: url)
+        }
+    }
+
+    private func persistBookmark(for url: URL) {
+        #if os(macOS)
+        let options: URL.BookmarkCreationOptions = .withSecurityScope
+        #else
+        let options: URL.BookmarkCreationOptions = []
+        #endif
+        if let bookmark = try? url.bookmarkData(
+            options: options,
             includingResourceValuesForKeys: nil,
             relativeTo: nil
         ) {
-            UserDefaults.standard.set(fresh, forKey: "lux.projectBookmark")
+            UserDefaults.standard.set(bookmark, forKey: "lux.projectBookmark")
         }
-        #endif
+    }
+
+    /// Apply a folder chosen via NSOpenPanel (macOS) or fileImporter (iPad/visionOS).
+    func openImportedFolder(_ url: URL) {
+        let scoped = url.startAccessingSecurityScopedResource()
+        applyRoot(url, securityScoped: scoped)
+        persistBookmark(for: url)
+
+        selectedFile = nil
+        source = ""
+        isDirty = false
+        errorLines = []
+        refreshFiles()
+        if let first = files.first {
+            openFile(first)
+        }
+        status = "Opened project \(projectLabel) (\(files.count) .lux files)"
     }
 
     func openProjectFolder() {
@@ -113,28 +148,19 @@ final class IDEViewModel {
         panel.message = "Choose a Lux project folder (e.g. your lux repo, examples/, or tests/)"
         panel.prompt = "Open"
         guard panel.runModal() == .OK, let url = panel.url else { return }
+        openImportedFolder(url)
+        #endif
+        // iOS / visionOS: ContentView presents fileImporter via `wantsFolderPicker`.
+    }
 
-        let scoped = url.startAccessingSecurityScopedResource()
-        applyRoot(url, securityScoped: scoped)
-        if let bookmark = try? url.bookmarkData(
-            options: .withSecurityScope,
-            includingResourceValuesForKeys: nil,
-            relativeTo: nil
-        ) {
-            UserDefaults.standard.set(bookmark, forKey: "lux.projectBookmark")
-        }
+    /// Set by ContentView; iPad/visionOS Open Folder… flips this so the importer can show.
+    var wantsFolderPicker = false
 
-        selectedFile = nil
-        source = ""
-        isDirty = false
-        errorLines = []
-        refreshFiles()
-        if let first = files.first {
-            openFile(first)
-        }
-        status = "Opened project \(projectLabel) (\(files.count) .lux files)"
+    func requestFolderPicker() {
+        #if os(macOS)
+        openProjectFolder()
         #else
-        status = "Open Project Folder is available on macOS"
+        wantsFolderPicker = true
         #endif
     }
 
@@ -348,27 +374,47 @@ final class IDEViewModel {
         status = "Console copied"
     }
 
+    private func appendConsole(_ text: String) {
+        let apply = {
+            self.console += text
+            self.refreshServerLive()
+        }
+        if Thread.isMainThread {
+            apply()
+        } else {
+            DispatchQueue.main.async(execute: apply)
+        }
+    }
+
+    private func refreshServerLive() {
+        serverLive = LuxRoutedServer.isRunning || LuxHTTPServer.isRunning
+    }
+
     func run() {
         guard !isRunning else { return }
         saveCurrent()
         isRunning = true
         console = ""
         errorLines = []
+        serverLive = false
         status = "Running…"
         SandboxFS.rootURL = projectRoot
 
         let source = self.source
         let name = selectedFile ?? "editor.lux"
-        // Working directory for relative imports: file's directory when possible,
-        // else project root. Imports still resolve via SandboxFS (project root).
-        var output = ""
-        let vm = VM(onOutput: { output += $0 })
+        let vm = VM(onOutput: { [weak self] text in
+            self?.appendConsole(text)
+        })
+        activeVM = vm
         let result = vm.interpret(source, sourceName: name)
 
         switch result {
         case .ok:
-            console = output.isEmpty ? "(no output)\n" : output
-            status = "Finished"
+            if console.isEmpty {
+                console = "(no output)\n"
+            }
+            refreshServerLive()
+            status = serverLive ? "Finished — server live (console keeps updating)" : "Finished"
         case .compileError(let errors):
             errorLines = Set(errors.map(\.line))
             console = errors.map { formatCompileError($0) }.joined(separator: "\n") + "\n"
@@ -376,9 +422,14 @@ final class IDEViewModel {
                 console += "\nTip: Lux statements need a trailing ';'\n"
             }
             status = "Compile error — see highlighted line(s)"
+            activeVM = nil
         case .runtimeError(let message):
-            console = (output.isEmpty ? "" : output) + "Runtime error: \(message)\n"
+            appendConsole("Runtime error: \(message)\n")
             status = "Runtime error"
+            refreshServerLive()
+            if !serverLive {
+                activeVM = nil
+            }
         }
 
         isRunning = false
