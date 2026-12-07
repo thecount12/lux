@@ -1,0 +1,575 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		2367467D4092D4A58B687FA9 /* LuxIDEApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 22477DDCBAD179C7C6EBEED5 /* LuxIDEApp.swift */; };
+		2C73A37817E45544A9C0B962 /* LuxIDEApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 22477DDCBAD179C7C6EBEED5 /* LuxIDEApp.swift */; };
+		2D5652388C83B25E7DBAFDB4 /* IDEViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F1D781ED5CB7ADBF1070D8C /* IDEViewModel.swift */; };
+		2EDBE17422E7239218DF2C17 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 48C9660F152D7E9A2952B6CA /* ContentView.swift */; };
+		30A4E55B4CF196CF3E9C27E0 /* LuxCore in Frameworks */ = {isa = PBXBuildFile; productRef = 7970CF09E49965B9C6939BEC /* LuxCore */; };
+		31F707804B809B1F80FD6766 /* CodeEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4854913E66A665D06E0945E /* CodeEditor.swift */; };
+		392AE137E56DDB1392FB465A /* CodeEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4854913E66A665D06E0945E /* CodeEditor.swift */; };
+		4614E75625C5440646E0220A /* IDEViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F1D781ED5CB7ADBF1070D8C /* IDEViewModel.swift */; };
+		5DD6B926AF3451A228460E1D /* LuxHighlighter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33C96752E0D8A2736AB9F2EE /* LuxHighlighter.swift */; };
+		924186602441271880AEA053 /* LuxCore in Frameworks */ = {isa = PBXBuildFile; productRef = CD498172529589FBE61A9D89 /* LuxCore */; };
+		92FECABB46B4F061160F7435 /* IDEViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F1D781ED5CB7ADBF1070D8C /* IDEViewModel.swift */; };
+		95EEB513DE1D62CCAF20BE77 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 48C9660F152D7E9A2952B6CA /* ContentView.swift */; };
+		985453559EC129F335E961C9 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 48C9660F152D7E9A2952B6CA /* ContentView.swift */; };
+		C2394BA7D7B2E337B5199DCF /* CodeEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4854913E66A665D06E0945E /* CodeEditor.swift */; };
+		D2C1E3ACA3E5F282FF57CF32 /* LuxHighlighter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33C96752E0D8A2736AB9F2EE /* LuxHighlighter.swift */; };
+		D565ECE5D05A9A055F31CC79 /* LuxIDEApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 22477DDCBAD179C7C6EBEED5 /* LuxIDEApp.swift */; };
+		E4CBEB6E19A655B2ACE9DE1B /* LuxHighlighter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33C96752E0D8A2736AB9F2EE /* LuxHighlighter.swift */; };
+		FE6EB167210FBFCD3EDCB9CE /* LuxCore in Frameworks */ = {isa = PBXBuildFile; productRef = F7F278CABCA0A30D3C271DD8 /* LuxCore */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		22477DDCBAD179C7C6EBEED5 /* LuxIDEApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LuxIDEApp.swift; sourceTree = "<group>"; };
+		33C96752E0D8A2736AB9F2EE /* LuxHighlighter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LuxHighlighter.swift; sourceTree = "<group>"; };
+		48C9660F152D7E9A2952B6CA /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+		4F1D781ED5CB7ADBF1070D8C /* IDEViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IDEViewModel.swift; sourceTree = "<group>"; };
+		7289B381AC35B315513CA2D7 /* LuxCore */ = {isa = PBXFileReference; lastKnownFileType = folder; name = LuxCore; path = ../LuxCore; sourceTree = SOURCE_ROOT; };
+		A4854913E66A665D06E0945E /* CodeEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodeEditor.swift; sourceTree = "<group>"; };
+		B8A447569907649884AF18E1 /* LuxIDE.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = LuxIDE.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		B90AA10104271A1247801450 /* LuxIDE.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = LuxIDE.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		C77C88F80B62F91D461A0EA1 /* LuxIDE.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = LuxIDE.app; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		8A3A1006B4D33BD372439EE3 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				FE6EB167210FBFCD3EDCB9CE /* LuxCore in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A0F6F0DF950293117A631847 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				924186602441271880AEA053 /* LuxCore in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B445ECC48CCF41A7662E2E25 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				30A4E55B4CF196CF3E9C27E0 /* LuxCore in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		19930A44BE62A8637417C6F4 /* Packages */ = {
+			isa = PBXGroup;
+			children = (
+				7289B381AC35B315513CA2D7 /* LuxCore */,
+			);
+			name = Packages;
+			sourceTree = "<group>";
+		};
+		24842A70B27C696397738BC3 /* LuxIDE */ = {
+			isa = PBXGroup;
+			children = (
+				A4854913E66A665D06E0945E /* CodeEditor.swift */,
+				48C9660F152D7E9A2952B6CA /* ContentView.swift */,
+				4F1D781ED5CB7ADBF1070D8C /* IDEViewModel.swift */,
+				33C96752E0D8A2736AB9F2EE /* LuxHighlighter.swift */,
+				22477DDCBAD179C7C6EBEED5 /* LuxIDEApp.swift */,
+			);
+			path = LuxIDE;
+			sourceTree = "<group>";
+		};
+		F5A7428E1B4C9BC15BE00305 = {
+			isa = PBXGroup;
+			children = (
+				24842A70B27C696397738BC3 /* LuxIDE */,
+				19930A44BE62A8637417C6F4 /* Packages */,
+				FAA1B4E2CEFF9FFD71FFCB03 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		FAA1B4E2CEFF9FFD71FFCB03 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				B90AA10104271A1247801450 /* LuxIDE.app */,
+				B8A447569907649884AF18E1 /* LuxIDE.app */,
+				C77C88F80B62F91D461A0EA1 /* LuxIDE.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		3BC6F10C6D118E597CDD2D0A /* LuxIDE_visionOS */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 1D74F4F0D771FA0B9C06E502 /* Build configuration list for PBXNativeTarget "LuxIDE_visionOS" */;
+			buildPhases = (
+				1BA22EED7D5FBB35743616FB /* Sources */,
+				A0F6F0DF950293117A631847 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = LuxIDE_visionOS;
+			packageProductDependencies = (
+				CD498172529589FBE61A9D89 /* LuxCore */,
+			);
+			productName = LuxIDE_visionOS;
+			productReference = C77C88F80B62F91D461A0EA1 /* LuxIDE.app */;
+			productType = "com.apple.product-type.application";
+		};
+		58F39C3480FD1059F5F5AC12 /* LuxIDE_macOS */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 02874E8149AF0E78EEDC5FC9 /* Build configuration list for PBXNativeTarget "LuxIDE_macOS" */;
+			buildPhases = (
+				7AFF4BAEFFEBE1BAA77369B7 /* Sources */,
+				B445ECC48CCF41A7662E2E25 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = LuxIDE_macOS;
+			packageProductDependencies = (
+				7970CF09E49965B9C6939BEC /* LuxCore */,
+			);
+			productName = LuxIDE_macOS;
+			productReference = B8A447569907649884AF18E1 /* LuxIDE.app */;
+			productType = "com.apple.product-type.application";
+		};
+		A637750D5E24156B4F80F87D /* LuxIDE_iOS */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = E8BDD577EA3781F08E6F9F9E /* Build configuration list for PBXNativeTarget "LuxIDE_iOS" */;
+			buildPhases = (
+				4AAFC0CFB03327D09DBB86B2 /* Sources */,
+				8A3A1006B4D33BD372439EE3 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = LuxIDE_iOS;
+			packageProductDependencies = (
+				F7F278CABCA0A30D3C271DD8 /* LuxCore */,
+			);
+			productName = LuxIDE_iOS;
+			productReference = B90AA10104271A1247801450 /* LuxIDE.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		96B7B28DFC250600757D4B65 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+				};
+			};
+			buildConfigurationList = 667C18AB75B69994CF6E34A5 /* Build configuration list for PBXProject "LuxIDE" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = F5A7428E1B4C9BC15BE00305;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				9268F9E02F4E62684F0AEB80 /* XCLocalSwiftPackageReference "../LuxCore" */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = FAA1B4E2CEFF9FFD71FFCB03 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				A637750D5E24156B4F80F87D /* LuxIDE_iOS */,
+				58F39C3480FD1059F5F5AC12 /* LuxIDE_macOS */,
+				3BC6F10C6D118E597CDD2D0A /* LuxIDE_visionOS */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXSourcesBuildPhase section */
+		1BA22EED7D5FBB35743616FB /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				31F707804B809B1F80FD6766 /* CodeEditor.swift in Sources */,
+				985453559EC129F335E961C9 /* ContentView.swift in Sources */,
+				2D5652388C83B25E7DBAFDB4 /* IDEViewModel.swift in Sources */,
+				E4CBEB6E19A655B2ACE9DE1B /* LuxHighlighter.swift in Sources */,
+				2367467D4092D4A58B687FA9 /* LuxIDEApp.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4AAFC0CFB03327D09DBB86B2 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				392AE137E56DDB1392FB465A /* CodeEditor.swift in Sources */,
+				2EDBE17422E7239218DF2C17 /* ContentView.swift in Sources */,
+				92FECABB46B4F061160F7435 /* IDEViewModel.swift in Sources */,
+				D2C1E3ACA3E5F282FF57CF32 /* LuxHighlighter.swift in Sources */,
+				D565ECE5D05A9A055F31CC79 /* LuxIDEApp.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		7AFF4BAEFFEBE1BAA77369B7 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C2394BA7D7B2E337B5199DCF /* CodeEditor.swift in Sources */,
+				95EEB513DE1D62CCAF20BE77 /* ContentView.swift in Sources */,
+				4614E75625C5440646E0220A /* IDEViewModel.swift in Sources */,
+				5DD6B926AF3451A228460E1D /* LuxHighlighter.swift in Sources */,
+				2C73A37817E45544A9C0B962 /* LuxIDEApp.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		0034BC6BA7485F1B38AF0065 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 6.0;
+				XROS_DEPLOYMENT_TARGET = 1.0;
+			};
+			name = Debug;
+		};
+		075B4767ECF6D2DA1E86B684 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_APP_SANDBOX = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = Lux;
+				INFOPLIST_KEY_NSBonjourServices = _http._tcp;
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "LuxIDE serves local preview pages via httpServe().";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.luxlang.LuxIDE;
+				PRODUCT_NAME = LuxIDE;
+				SDKROOT = macosx;
+			};
+			name = Release;
+		};
+		1860DEFB7FD3D1C62725E103 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_APP_SANDBOX = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = Lux;
+				INFOPLIST_KEY_NSBonjourServices = _http._tcp;
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "LuxIDE serves local preview pages via httpServe().";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.luxlang.LuxIDE;
+				PRODUCT_NAME = LuxIDE;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		1C23CE78C0E811F0C2ED2375 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_APP_SANDBOX = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = Lux;
+				INFOPLIST_KEY_NSBonjourServices = _http._tcp;
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "LuxIDE serves local preview pages via httpServe().";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.luxlang.LuxIDE;
+				PRODUCT_NAME = LuxIDE;
+				SDKROOT = xros;
+				TARGETED_DEVICE_FAMILY = 7;
+			};
+			name = Release;
+		};
+		2E45B129FA797F6F9BF4BC03 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_APP_SANDBOX = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = Lux;
+				INFOPLIST_KEY_NSBonjourServices = _http._tcp;
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "LuxIDE serves local preview pages via httpServe().";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.luxlang.LuxIDE;
+				PRODUCT_NAME = LuxIDE;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		956DD4915C9D97F94AFFAE73 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_APP_SANDBOX = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = Lux;
+				INFOPLIST_KEY_NSBonjourServices = _http._tcp;
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "LuxIDE serves local preview pages via httpServe().";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.luxlang.LuxIDE;
+				PRODUCT_NAME = LuxIDE;
+				SDKROOT = macosx;
+			};
+			name = Debug;
+		};
+		DC38FB256C060DA9B2FF2146 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 6.0;
+				XROS_DEPLOYMENT_TARGET = 1.0;
+			};
+			name = Release;
+		};
+		FB76182ECEEFC9C9611B82C1 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_APP_SANDBOX = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = Lux;
+				INFOPLIST_KEY_NSBonjourServices = _http._tcp;
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "LuxIDE serves local preview pages via httpServe().";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.luxlang.LuxIDE;
+				PRODUCT_NAME = LuxIDE;
+				SDKROOT = xros;
+				TARGETED_DEVICE_FAMILY = 7;
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		02874E8149AF0E78EEDC5FC9 /* Build configuration list for PBXNativeTarget "LuxIDE_macOS" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				956DD4915C9D97F94AFFAE73 /* Debug */,
+				075B4767ECF6D2DA1E86B684 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		1D74F4F0D771FA0B9C06E502 /* Build configuration list for PBXNativeTarget "LuxIDE_visionOS" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				FB76182ECEEFC9C9611B82C1 /* Debug */,
+				1C23CE78C0E811F0C2ED2375 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		667C18AB75B69994CF6E34A5 /* Build configuration list for PBXProject "LuxIDE" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				0034BC6BA7485F1B38AF0065 /* Debug */,
+				DC38FB256C060DA9B2FF2146 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		E8BDD577EA3781F08E6F9F9E /* Build configuration list for PBXNativeTarget "LuxIDE_iOS" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				1860DEFB7FD3D1C62725E103 /* Debug */,
+				2E45B129FA797F6F9BF4BC03 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		9268F9E02F4E62684F0AEB80 /* XCLocalSwiftPackageReference "../LuxCore" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../LuxCore;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		7970CF09E49965B9C6939BEC /* LuxCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = LuxCore;
+		};
+		CD498172529589FBE61A9D89 /* LuxCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = LuxCore;
+		};
+		F7F278CABCA0A30D3C271DD8 /* LuxCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = LuxCore;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = 96B7B28DFC250600757D4B65 /* Project object */;
+}

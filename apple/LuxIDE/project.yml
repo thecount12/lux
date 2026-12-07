@@ -1,0 +1,54 @@
+# XcodeGen spec — optional. Prefer opening the included .xcodeproj.
+# If you install xcodegen: `brew install xcodegen && xcodegen generate`
+name: LuxIDE
+options:
+  bundleIdPrefix: com.luxlang
+  deploymentTarget:
+    iOS: "17.0"
+    macOS: "14.0"
+    visionOS: "1.0"
+settings:
+  SWIFT_VERSION: "6.0"
+packages:
+  LuxCore:
+    path: ../LuxCore
+targets:
+  LuxIDE:
+    type: application
+    platform: [iOS, macOS, visionOS]
+    sources:
+      - LuxIDE
+    dependencies:
+      - package: LuxCore
+        product: LuxCore
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: com.luxlang.LuxIDE
+      GENERATE_INFOPLIST_FILE: YES
+      MARKETING_VERSION: "0.1.0"
+      CURRENT_PROJECT_VERSION: "1"
+      INFOPLIST_KEY_CFBundleDisplayName: Lux
+      INFOPLIST_KEY_UILaunchScreen_Generation: YES
+      INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+      INFOPLIST_KEY_NSLocalNetworkUsageDescription: "LuxIDE serves local preview pages via httpServe()."
+      INFOPLIST_KEY_NSBonjourServices: "_http._tcp"
+      # macOS: leave App Sandbox off so Open Project Folder can read a posix lux checkout.
+      ENABLE_APP_SANDBOX: NO
+schemes:
+  LuxIDE_iOS:
+    build:
+      targets:
+        LuxIDE_iOS: all
+    run:
+      config: Debug
+  LuxIDE_macOS:
+    build:
+      targets:
+        LuxIDE_macOS: all
+    run:
+      config: Debug
+  LuxIDE_visionOS:
+    build:
+      targets:
+        LuxIDE_visionOS: all
+    run:
+      config: Debug

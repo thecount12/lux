@@ -1,0 +1,396 @@
+import Foundation
+import LuxCore
+import UniformTypeIdentifiers
+
+#if os(macOS)
+import AppKit
+#else
+import UIKit
+#endif
+
+@Observable
+final class IDEViewModel {
+    var files: [String] = []
+    var selectedFile: String?
+    var source: String = ""
+    var console: String = ""
+    var status: String = "Ready"
+    var isRunning = false
+    var isDirty = false
+    /// 1-based line numbers with compile errors (for red gutter highlights).
+    var errorLines: Set<Int> = []
+    /// Display name for the active project root.
+    var projectLabel: String = "Documents"
+    var findQuery: String = ""
+    var findStatus: String = ""
+
+    private var projectRoot: URL
+    private var securityScoped = false
+
+    private let defaultSource = """
+        // Lux on Apple — Cmd+R to run
+        // macOS: Open Folder… to edit posix examples/tests
+
+        // --- language demo ---
+        class Greeter {
+          init(name) {
+            this.name = name;
+          }
+          hello() {
+            return "hello, " + this.name;
+          }
+        }
+        var g = Greeter("iPad");
+        print g.hello();
+
+        // --- static HTTP server (optional) ---
+        // 1) write an index.html into the project folder
+        // 2) Run this script
+        // 3) open Safari → http://127.0.0.1:8080/
+        // 4) later: Run a one-liner  httpStop();
+        writeFile("index.html", "<h1>Hello from Lux</h1><p>served by httpServe</p>");
+        httpServe(8080);
+        """
+
+    init() {
+        projectRoot = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        SandboxFS.rootURL = projectRoot
+        if let bookmark = UserDefaults.standard.data(forKey: "lux.projectBookmark") {
+            restoreBookmark(bookmark)
+        }
+        refreshFiles()
+        if let first = files.first {
+            openFile(first)
+        } else {
+            createFile(named: "hello.lux", contents: defaultSource)
+        }
+    }
+
+    deinit {
+        if securityScoped {
+            projectRoot.stopAccessingSecurityScopedResource()
+        }
+    }
+
+    private func applyRoot(_ url: URL, securityScoped: Bool) {
+        if self.securityScoped {
+            projectRoot.stopAccessingSecurityScopedResource()
+        }
+        projectRoot = url.standardizedFileURL
+        self.securityScoped = securityScoped
+        SandboxFS.rootURL = projectRoot
+        projectLabel = projectRoot.lastPathComponent
+        UserDefaults.standard.set(projectRoot.path, forKey: "lux.projectPath")
+    }
+
+    private func restoreBookmark(_ data: Data) {
+        #if os(macOS)
+        var stale = false
+        guard let url = try? URL(
+            resolvingBookmarkData: data,
+            options: [.withSecurityScope],
+            relativeTo: nil,
+            bookmarkDataIsStale: &stale
+        ) else { return }
+        guard url.startAccessingSecurityScopedResource() else { return }
+        applyRoot(url, securityScoped: true)
+        if stale, let fresh = try? url.bookmarkData(
+            options: .withSecurityScope,
+            includingResourceValuesForKeys: nil,
+            relativeTo: nil
+        ) {
+            UserDefaults.standard.set(fresh, forKey: "lux.projectBookmark")
+        }
+        #endif
+    }
+
+    func openProjectFolder() {
+        #if os(macOS)
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.message = "Choose a Lux project folder (e.g. your lux repo, examples/, or tests/)"
+        panel.prompt = "Open"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+
+        let scoped = url.startAccessingSecurityScopedResource()
+        applyRoot(url, securityScoped: scoped)
+        if let bookmark = try? url.bookmarkData(
+            options: .withSecurityScope,
+            includingResourceValuesForKeys: nil,
+            relativeTo: nil
+        ) {
+            UserDefaults.standard.set(bookmark, forKey: "lux.projectBookmark")
+        }
+
+        selectedFile = nil
+        source = ""
+        isDirty = false
+        errorLines = []
+        refreshFiles()
+        if let first = files.first {
+            openFile(first)
+        }
+        status = "Opened project \(projectLabel) (\(files.count) .lux files)"
+        #else
+        status = "Open Project Folder is available on macOS"
+        #endif
+    }
+
+    func useDocuments() {
+        if securityScoped {
+            projectRoot.stopAccessingSecurityScopedResource()
+            securityScoped = false
+        }
+        projectRoot = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        SandboxFS.resetToDocuments()
+        SandboxFS.rootURL = projectRoot
+        projectLabel = "Documents"
+        UserDefaults.standard.removeObject(forKey: "lux.projectBookmark")
+        UserDefaults.standard.removeObject(forKey: "lux.projectPath")
+        selectedFile = nil
+        source = ""
+        isDirty = false
+        refreshFiles()
+        if let first = files.first {
+            openFile(first)
+        } else {
+            createFile(named: "hello.lux", contents: defaultSource)
+        }
+        status = "Using Documents"
+    }
+
+    func refreshFiles() {
+        files = collectLuxFiles(under: projectRoot)
+    }
+
+    private func collectLuxFiles(under root: URL) -> [String] {
+        var results: [String] = []
+        let fm = FileManager.default
+        guard let enumerator = fm.enumerator(
+            at: root,
+            includingPropertiesForKeys: [.isRegularFileKey],
+            options: [.skipsHiddenFiles]
+        ) else { return [] }
+
+        let rootPath = root.path
+        for case let url as URL in enumerator {
+            guard url.pathExtension == "lux" else { continue }
+            // Skip deep build/vendor trees
+            let rel = String(url.path.dropFirst(rootPath.count))
+                .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+            if rel.contains("/.") { continue }
+            if rel.hasPrefix("posix/") || rel.hasPrefix("apple/") || rel.contains("/.build/") {
+                continue
+            }
+            results.append(rel)
+        }
+        return results.sorted()
+    }
+
+    private func fileURL(_ relative: String) -> URL {
+        projectRoot.appendingPathComponent(relative)
+    }
+
+    func openFile(_ name: String) {
+        if isDirty { saveCurrent() }
+        let url = fileURL(name)
+        source = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+        selectedFile = name
+        isDirty = false
+        errorLines = []
+        findStatus = ""
+        status = "Opened \(name)"
+    }
+
+    func createFile(named name: String? = nil, contents: String? = nil) {
+        if isDirty { saveCurrent() }
+        var base = name ?? "script.lux"
+        if !base.hasSuffix(".lux") { base += ".lux" }
+        var candidate = base
+        var n = 2
+        while files.contains(candidate) {
+            let stem = base.replacingOccurrences(of: ".lux", with: "")
+            candidate = "\(stem)\(n).lux"
+            n += 1
+        }
+        let text = contents ?? "// \(candidate)\nprint \"hi\";\n"
+        let url = fileURL(candidate)
+        try? FileManager.default.createDirectory(
+            at: url.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
+        try? text.write(to: url, atomically: true, encoding: .utf8)
+        refreshFiles()
+        selectedFile = candidate
+        source = text
+        isDirty = false
+        errorLines = []
+        status = "Created \(candidate)"
+    }
+
+    func deleteSelected() {
+        guard let name = selectedFile else { return }
+        let url = fileURL(name)
+        try? FileManager.default.removeItem(at: url)
+        selectedFile = nil
+        source = ""
+        isDirty = false
+        errorLines = []
+        refreshFiles()
+        if let next = files.first {
+            openFile(next)
+        } else {
+            createFile(named: "hello.lux", contents: defaultSource)
+        }
+        status = "Deleted \(name)"
+    }
+
+    func saveCurrent() {
+        guard let name = selectedFile else { return }
+        let url = fileURL(name)
+        try? FileManager.default.createDirectory(
+            at: url.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
+        try? source.write(to: url, atomically: true, encoding: .utf8)
+        isDirty = false
+        status = "Saved \(name)"
+    }
+
+    func exportCurrent() {
+        guard let name = selectedFile else { return }
+        saveCurrent()
+        #if os(macOS)
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = URL(fileURLWithPath: name).lastPathComponent
+        panel.allowedContentTypes = [UTType(filenameExtension: "lux") ?? .plainText]
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        try? source.write(to: url, atomically: true, encoding: .utf8)
+        status = "Exported \(url.lastPathComponent)"
+        #else
+        // iOS: copy path into pasteboard as a stand-in; Share sheet via ContentView.
+        UIPasteboard.general.string = source
+        status = "Source copied — use Share from the toolbar"
+        #endif
+    }
+
+    func markDirty() {
+        isDirty = true
+        if !errorLines.isEmpty {
+            errorLines = []
+        }
+    }
+
+    func clearConsole() {
+        console = ""
+        status = "Ready"
+    }
+
+    func formatSource() {
+        let formatted = LuxFormatter.format(source)
+        if formatted != source {
+            source = formatted
+            isDirty = true
+            status = "Formatted"
+        } else {
+            status = "Already formatted"
+        }
+    }
+
+    func lintSource() {
+        errorLines = []
+        let errors = LuxLint.diagnose(source, sourceName: selectedFile ?? "editor.lux")
+        if errors.isEmpty {
+            console = "Lint OK — no issues.\n"
+            status = "Lint OK"
+            return
+        }
+        errorLines = Set(errors.map(\.line))
+        console = errors.map { formatCompileError($0) }.joined(separator: "\n") + "\n"
+        if errors.contains(where: { $0.message.contains("';'") || $0.message.contains("semicolon") }) {
+            console += "\nTip: Lux statements need a trailing ';'\n"
+        }
+        status = "Lint: \(errors.count) issue(s)"
+    }
+
+    /// Returns 1-based line of the next find match, or nil.
+    @discardableResult
+    func findNext(fromLine: Int = 1) -> Int? {
+        let q = findQuery
+        guard !q.isEmpty else {
+            findStatus = ""
+            return nil
+        }
+        let lines = source.split(separator: "\n", omittingEmptySubsequences: false)
+        let start = max(0, fromLine - 1)
+        for offset in 0..<lines.count {
+            let idx = (start + offset) % lines.count
+            if lines[idx].localizedCaseInsensitiveContains(q) {
+                let line = idx + 1
+                findStatus = "Line \(line)"
+                return line
+            }
+        }
+        findStatus = "No matches"
+        return nil
+    }
+
+    func copyConsole() {
+        guard !console.isEmpty else { return }
+        #if os(macOS)
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(console, forType: .string)
+        #else
+        UIPasteboard.general.string = console
+        #endif
+        status = "Console copied"
+    }
+
+    func run() {
+        guard !isRunning else { return }
+        saveCurrent()
+        isRunning = true
+        console = ""
+        errorLines = []
+        status = "Running…"
+        SandboxFS.rootURL = projectRoot
+
+        let source = self.source
+        let name = selectedFile ?? "editor.lux"
+        // Working directory for relative imports: file's directory when possible,
+        // else project root. Imports still resolve via SandboxFS (project root).
+        var output = ""
+        let vm = VM(onOutput: { output += $0 })
+        let result = vm.interpret(source, sourceName: name)
+
+        switch result {
+        case .ok:
+            console = output.isEmpty ? "(no output)\n" : output
+            status = "Finished"
+        case .compileError(let errors):
+            errorLines = Set(errors.map(\.line))
+            console = errors.map { formatCompileError($0) }.joined(separator: "\n") + "\n"
+            if errors.contains(where: { $0.message.contains("';'") || $0.message.contains("semicolon") }) {
+                console += "\nTip: Lux statements need a trailing ';'\n"
+            }
+            status = "Compile error — see highlighted line(s)"
+        case .runtimeError(let message):
+            console = (output.isEmpty ? "" : output) + "Runtime error: \(message)\n"
+            status = "Runtime error"
+        }
+
+        isRunning = false
+        refreshFiles()
+    }
+
+    private func formatCompileError(_ err: CompileError) -> String {
+        let where_ = err.lexeme.map { " at '\($0)'" } ?? ""
+        var line = "line \(err.line)\(where_): \(err.message)"
+        if err.message.contains("';'") {
+            line += "  ← missing semicolon?"
+        }
+        return line
+    }
+}
