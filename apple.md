@@ -48,7 +48,8 @@ Keep only what makes sense in a sandboxed Apple app environment:
 - [x] **Crypto**: `sha256` / `hmacSha256` via Apple's `CryptoKit` (`SHA256`, `HMAC<SHA256>`).
 - [x] **HTTP Client**: `httpGet` / `httpPost` / `httpRequest` via `URLSession` (sync bridge).
 - [x] **SQLite**: `dbConnect("sqlite", path)` / `dbQuery` / `dbClose` via system `libsqlite3`, Documents-sandboxed.
-- [x] **HTTP Server**: `httpServe(port, [subdir])` / `httpStop()` via `NWListener` — static files from the project root (full posix `Server` route callbacks still TODO).
+- [x] **HTTP Server**: `httpServe` / `httpStop`; **`Server(port)`** with `.get` / `.post` / `.use(middleware)` / `.static` / `.start` / `.handle` / `.stop`. Middleware signature `fun(req, res, next)`.
+- [ ] **Vhost / workers (Apple)**: `server.vhost(host, root)` (+ Host header / `getHost`/`postHost`) in-process. `server.workers(n)` stays a no-op (no fork on iOS/iPadOS); samples that call it still run.
 - [x] **Omitted from iOS/iPadOS**: `fork()`, raw shell `run()`, and non-SQLite DB drivers (postgres/mysql/oracle).
 - [x] **Project root**: `SandboxFS.rootURL` — Documents by default; macOS IDE can point at a posix lux checkout.
 
@@ -69,6 +70,8 @@ Keep only what makes sense in a sandboxed Apple app environment:
 - [x] **Syntax Highlighting**: `LuxHighlighter` colors keywords, strings, numbers, and `//` comments; compile-error lines get a red wash. Missing-`;` errors also print a console tip (`← missing semicolon?`).
 - [x] **Line numbers / Find / Export**: Gutter line numbers; ⌘F find bar; Export (macOS save panel) / Share (iOS).
 - [x] **macOS Open Project Folder**: Sidebar **Open Folder…** (⇧⌘O) points Lux at your posix repo — edit/run the same `examples/*.lux` / `tests/*.lux` files. **Documents** resets to the sandboxed folder.
+- [ ] **iPad / visionOS Files picker**: Sidebar **Open Folder…** via `fileImporter` (Folders / iCloud Drive) with security-scoped bookmark restore; **Documents** resets sandbox root.
+- [x] **Live console while server runs**: After Run, HTTP `print` (e.g. middleware logger) keeps streaming into Console; **LIVE** badge while `Server` / `httpServe` is up. Prefer this over a separate debug screen to avoid clutter.
 
 ---
 
@@ -79,8 +82,21 @@ Keep only what makes sense in a sandboxed Apple app environment:
 
 ---
 
+## Phase 4: Chat surface (OpenAI-compatible)
+*Separate sheet/tab — not stuffed into Console.*
+
+- [ ] **Chat sheet**: Toolbar entry opens a third surface (sheet on iPad/phone; optional side panel on macOS).
+- [ ] **Settings**: `baseURL` (default `https://api.openai.com/v1`), API key (Keychain), model name.
+- [ ] **Transport**: `POST {baseURL}/chat/completions` via existing `httpRequest` / `URLSession`; stream tokens into the chat pane when the provider supports SSE.
+- [ ] **Context**: Optional “attach current buffer” / selection so the model can discuss the open `.lux` file.
+- [ ] **No console merge**: Chat stays its own transcript; Console remains Run / LIVE server logs only.
+
+---
+
 ## Next Immediate Steps
-1. Open **only** `apple/LuxIDE/LuxIDE.xcodeproj`.
-2. Scheme **LuxIDE_macOS** → Run → **Open Folder…** → select your `lux` repo (or `tests/`) → open a `.lux` file → ⌘R.
-3. Later: full posix `Server` route callbacks, more example coverage, iCloud/Files picker on iPad.
+1. Land **routes-parity** (Server + `.use` + live console) via PR.
+2. **iPad Files folder picker** (security-scoped Open Folder… + Documents reset).
+3. **Vhost** in LuxCore; keep **workers** as documented no-op on Apple.
+4. **Chat sheet** (Phase 4) after the above — OpenAI-compatible, separate from Console.
+5. Open **only** `apple/LuxIDE/LuxIDE.xcodeproj` → scheme **LuxIDE_iOS** / **_macOS** → Run → exercise LIVE console + Open Folder.
 

@@ -23,9 +23,9 @@ struct StdlibTests {
         #expect(oneOut.contains("httpServe(port"))
         #expect(oneOut.contains("static-file"))
 
-        let (missResult, missOut) = run(#"help("Server");"#)
-        #expect(missResult == .ok)
-        #expect(missOut.contains("httpServe") || missOut.contains("Did you mean"))
+        let (serverHelp, serverOut) = run(#"help("Server");"#)
+        #expect(serverHelp == .ok)
+        #expect(serverOut.contains("Server") && (serverOut.contains("class") || serverOut.contains("get")))
     }
 
     @Test("sha256 and hmacSha256")

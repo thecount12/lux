@@ -221,6 +221,15 @@ struct ContentView: View {
             HStack {
                 Text("Console")
                     .font(.headline)
+                if model.serverLive {
+                    Text("LIVE")
+                        .font(.caption2.weight(.semibold))
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Color.green.opacity(0.2))
+                        .foregroundStyle(.green)
+                        .clipShape(RoundedRectangle(cornerRadius: 4))
+                }
                 Spacer()
                 Button("Copy") { model.copyConsole() }
                     .disabled(model.console.isEmpty)

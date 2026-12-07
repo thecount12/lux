@@ -23,9 +23,13 @@ final class IDEViewModel {
     var projectLabel: String = "Documents"
     var findQuery: String = ""
     var findStatus: String = ""
+    /// True while a background `Server` / `httpServe` from the last Run is still up.
+    var serverLive = false
 
     private var projectRoot: URL
     private var securityScoped = false
+    /// Kept alive so `print` from HTTP handlers still reaches the console after Run ends.
+    private var activeVM: VM?
 
     private let defaultSource = """
         // Lux on Apple — Cmd+R to run
@@ -348,27 +352,47 @@ final class IDEViewModel {
         status = "Console copied"
     }
 
+    private func appendConsole(_ text: String) {
+        let apply = {
+            self.console += text
+            self.refreshServerLive()
+        }
+        if Thread.isMainThread {
+            apply()
+        } else {
+            DispatchQueue.main.async(execute: apply)
+        }
+    }
+
+    private func refreshServerLive() {
+        serverLive = LuxRoutedServer.isRunning || LuxHTTPServer.isRunning
+    }
+
     func run() {
         guard !isRunning else { return }
         saveCurrent()
         isRunning = true
         console = ""
         errorLines = []
+        serverLive = false
         status = "Running…"
         SandboxFS.rootURL = projectRoot
 
         let source = self.source
         let name = selectedFile ?? "editor.lux"
-        // Working directory for relative imports: file's directory when possible,
-        // else project root. Imports still resolve via SandboxFS (project root).
-        var output = ""
-        let vm = VM(onOutput: { output += $0 })
+        let vm = VM(onOutput: { [weak self] text in
+            self?.appendConsole(text)
+        })
+        activeVM = vm
         let result = vm.interpret(source, sourceName: name)
 
         switch result {
         case .ok:
-            console = output.isEmpty ? "(no output)\n" : output
-            status = "Finished"
+            if console.isEmpty {
+                console = "(no output)\n"
+            }
+            refreshServerLive()
+            status = serverLive ? "Finished — server live (console keeps updating)" : "Finished"
         case .compileError(let errors):
             errorLines = Set(errors.map(\.line))
             console = errors.map { formatCompileError($0) }.joined(separator: "\n") + "\n"
@@ -376,9 +400,14 @@ final class IDEViewModel {
                 console += "\nTip: Lux statements need a trailing ';'\n"
             }
             status = "Compile error — see highlighted line(s)"
+            activeVM = nil
         case .runtimeError(let message):
-            console = (output.isEmpty ? "" : output) + "Runtime error: \(message)\n"
+            appendConsole("Runtime error: \(message)\n")
             status = "Runtime error"
+            refreshServerLive()
+            if !serverLive {
+                activeVM = nil
+            }
         }
 
         isRunning = false
