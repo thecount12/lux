@@ -1,0 +1,282 @@
+import SwiftUI
+
+#if os(macOS)
+import AppKit
+#else
+import UIKit
+#endif
+
+struct ContentView: View {
+    @State private var model = IDEViewModel()
+    @State private var consoleRatio: CGFloat = 0.32
+    @State private var showingNewFile = false
+    @State private var newFileName = "script.lux"
+    @State private var showFind = false
+    @State private var revealLine: Int? = nil
+
+    var body: some View {
+        NavigationSplitView {
+            fileSidebar
+                .navigationTitle(model.projectLabel)
+                #if os(iOS) || os(visionOS)
+                .navigationBarTitleDisplayMode(.inline)
+                #endif
+        } detail: {
+            editorAndConsole
+                .navigationTitle(model.selectedFile.map { URL(fileURLWithPath: $0).lastPathComponent } ?? "Lux")
+                #if os(iOS) || os(visionOS)
+                .navigationBarTitleDisplayMode(.inline)
+                #endif
+                .toolbar {
+                    ToolbarItemGroup(placement: .primaryAction) {
+                        Button("Format") { model.formatSource() }
+                            .keyboardShortcut("i", modifiers: [.command, .shift])
+                        Button("Lint") { model.lintSource() }
+                            .keyboardShortcut("l", modifiers: [.command, .shift])
+                        Button {
+                            showFind.toggle()
+                        } label: {
+                            Image(systemName: "magnifyingglass")
+                        }
+                        .keyboardShortcut("f", modifiers: .command)
+                        Button("Save") { model.saveCurrent() }
+                            .disabled(model.selectedFile == nil || !model.isDirty)
+                        Button("Export") { model.exportCurrent() }
+                            .disabled(model.selectedFile == nil)
+                        #if os(iOS) || os(visionOS)
+                        if !model.source.isEmpty {
+                            ShareLink(item: model.source) {
+                                Image(systemName: "square.and.arrow.up")
+                            }
+                        }
+                        #endif
+                        Button("Copy") { model.copyConsole() }
+                            .disabled(model.console.isEmpty)
+                        Button("Clear") { model.clearConsole() }
+                            .disabled(model.console.isEmpty)
+                        Button(model.isRunning ? "Running…" : "Run") {
+                            model.run()
+                        }
+                        .keyboardShortcut("r", modifiers: .command)
+                        .disabled(model.isRunning)
+                    }
+                }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .luxRun)) { _ in
+            model.run()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .luxOpenProject)) { _ in
+            model.openProjectFolder()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .luxFind)) { _ in
+            showFind = true
+        }
+        .alert("New script", isPresented: $showingNewFile) {
+            TextField("name.lux", text: $newFileName)
+            Button("Create") {
+                model.createFile(named: newFileName)
+                newFileName = "script.lux"
+            }
+            Button("Cancel", role: .cancel) {}
+        }
+    }
+
+    private var fileSidebar: some View {
+        VStack(spacing: 0) {
+            #if os(macOS)
+            HStack(spacing: 8) {
+                Button("Open Folder…") { model.openProjectFolder() }
+                Button("Documents") { model.useDocuments() }
+            }
+            .buttonStyle(.borderless)
+            .padding(8)
+            Divider()
+            #endif
+
+            List(selection: Binding(
+                get: { model.selectedFile },
+                set: { name in
+                    if let name { model.openFile(name) }
+                }
+            )) {
+                ForEach(model.files, id: \.self) { name in
+                    Text(name)
+                        .font(.system(.caption, design: .monospaced))
+                        .lineLimit(1)
+                        .tag(name)
+                }
+            }
+        }
+        .toolbar {
+            ToolbarItemGroup(placement: .primaryAction) {
+                Button {
+                    showingNewFile = true
+                } label: {
+                    Image(systemName: "plus")
+                }
+                Button(role: .destructive) {
+                    model.deleteSelected()
+                } label: {
+                    Image(systemName: "trash")
+                }
+                .disabled(model.selectedFile == nil)
+            }
+        }
+    }
+
+    private var editorAndConsole: some View {
+        GeometryReader { geo in
+            let consoleHeight = max(140, geo.size.height * consoleRatio)
+            let editorHeight = max(180, geo.size.height - consoleHeight - 16)
+
+            VStack(spacing: 8) {
+                editorPane
+                    .frame(height: editorHeight)
+                consolePane
+                    .frame(height: consoleHeight)
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        }
+        .background(backgroundColor)
+    }
+
+    private var backgroundColor: Color {
+        #if os(macOS)
+        Color(nsColor: .windowBackgroundColor)
+        #else
+        Color(uiColor: .systemBackground)
+        #endif
+    }
+
+    private var editorPane: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text(model.selectedFile.map { model.isDirty ? "\($0) •" : $0 } ?? "untitled")
+                    .font(.system(.caption, design: .monospaced))
+                    .lineLimit(1)
+                Spacer()
+                Text(model.status)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            if showFind {
+                HStack {
+                    TextField("Find", text: $model.findQuery)
+                        .textFieldStyle(.roundedBorder)
+                        .onSubmit {
+                            if let line = model.findNext() {
+                                revealLine = line
+                            }
+                        }
+                    Button("Next") {
+                        let start = (revealLine ?? 0) + 1
+                        if let line = model.findNext(fromLine: start) {
+                            revealLine = line
+                        }
+                    }
+                    .keyboardShortcut("g", modifiers: .command)
+                    Text(model.findStatus)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Button {
+                        showFind = false
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                    }
+                    .buttonStyle(.borderless)
+                }
+            }
+
+            HStack(alignment: .top, spacing: 0) {
+                LineNumberGutter(source: model.source, errorLines: model.errorLines)
+                CodeEditor(
+                    text: Binding(
+                        get: { model.source },
+                        set: { model.source = $0 }
+                    ),
+                    errorLines: model.errorLines,
+                    revealLine: $revealLine,
+                    onChange: { model.markDirty() }
+                )
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color.primary.opacity(0.06))
+            .clipShape(RoundedRectangle(cornerRadius: 8))
+            .overlay(
+                RoundedRectangle(cornerRadius: 8)
+                    .strokeBorder(
+                        model.errorLines.isEmpty
+                            ? Color.primary.opacity(0.12)
+                            : Color.red.opacity(0.45),
+                        lineWidth: 1
+                    )
+            )
+        }
+    }
+
+    private var consolePane: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("Console")
+                    .font(.headline)
+                Spacer()
+                Button("Copy") { model.copyConsole() }
+                    .disabled(model.console.isEmpty)
+            }
+
+            TextEditor(text: Binding(
+                get: {
+                    model.console.isEmpty
+                        ? "(output appears here after Run)"
+                        : model.console
+                },
+                set: { _ in }
+            ))
+            .font(.system(.body, design: .monospaced))
+            .scrollContentBackground(.hidden)
+            .padding(8)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color.primary.opacity(0.06))
+            .clipShape(RoundedRectangle(cornerRadius: 8))
+            .overlay(
+                RoundedRectangle(cornerRadius: 8)
+                    .strokeBorder(Color.primary.opacity(0.12), lineWidth: 1)
+            )
+        }
+    }
+}
+
+/// Simple left gutter with 1-based line numbers.
+struct LineNumberGutter: View {
+    let source: String
+    var errorLines: Set<Int> = []
+
+    private var lineCount: Int {
+        max(1, source.split(separator: "\n", omittingEmptySubsequences: false).count)
+    }
+
+    var body: some View {
+        ScrollView(.vertical, showsIndicators: false) {
+            VStack(alignment: .trailing, spacing: 0) {
+                ForEach(1...lineCount, id: \.self) { n in
+                    Text("\(n)")
+                        .font(.system(size: 13, design: .monospaced))
+                        .foregroundStyle(errorLines.contains(n) ? Color.red : Color.secondary)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                        .padding(.trailing, 6)
+                        .frame(height: 18)
+                }
+            }
+            .padding(.top, 10)
+            .padding(.bottom, 10)
+        }
+        .frame(width: 44)
+        .background(Color.primary.opacity(0.04))
+    }
+}
+
+#Preview {
+    ContentView()
+}

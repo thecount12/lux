@@ -1,0 +1,506 @@
+import CryptoKit
+import Foundation
+
+/// Built-in native function (C `NativeFn` counterpart).
+public final class LuxNative: @unchecked Sendable {
+    public let name: String
+    public let arity: Int? // nil = variadic / checked inside
+    public let body: ([Value]) throws -> Value
+
+    public init(name: String, arity: Int? = nil, body: @escaping ([Value]) throws -> Value) {
+        self.name = name
+        self.arity = arity
+        self.body = body
+    }
+}
+
+extension LuxNative: CustomStringConvertible {
+    public var description: String { "<native \(name)>" }
+}
+
+enum NativeError: Error, CustomStringConvertible {
+    case message(String)
+    var description: String {
+        switch self {
+        case .message(let m): return m
+        }
+    }
+}
+
+/// Project-rooted path helpers for file natives.
+/// Default root is the app Documents folder; macOS IDE can point this at a
+/// posix lux checkout so the same `.lux` files run in both worlds.
+public enum SandboxFS {
+    private final class Store: @unchecked Sendable {
+        var root: URL?
+        let lock = NSLock()
+    }
+
+    private static let store = Store()
+
+    public static var documentsURL: URL {
+        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+    }
+
+    /// Active project / sandbox root (Documents unless overridden).
+    public static var rootURL: URL {
+        get {
+            store.lock.lock()
+            defer { store.lock.unlock() }
+            return (store.root ?? documentsURL).standardizedFileURL
+        }
+        set {
+            store.lock.lock()
+            defer { store.lock.unlock() }
+            store.root = newValue.standardizedFileURL
+        }
+    }
+
+    public static func resetToDocuments() {
+        store.lock.lock()
+        defer { store.lock.unlock() }
+        store.root = nil
+    }
+
+    /// Resolve a relative path under the project root. Rejects `..` escapes.
+    public static func resolve(_ relative: String) throws -> URL {
+        let root = rootURL
+        // Absolute paths are allowed only when they still stay under root.
+        let url: URL
+        if relative.hasPrefix("/") {
+            url = URL(fileURLWithPath: relative).standardizedFileURL
+        } else {
+            url = root.appendingPathComponent(relative).standardizedFileURL
+        }
+        let rootPath = root.path
+        let targetPath = url.path
+        guard targetPath == rootPath || targetPath.hasPrefix(rootPath + "/") else {
+            throw NativeError.message("Path escapes project sandbox.")
+        }
+        return url
+    }
+}
+
+enum NativeBootstrap {
+    static func install(into globals: inout [String: Value]) {
+        for native in allNatives {
+            globals[native.name] = .native(native)
+        }
+    }
+
+    static var allNatives: [LuxNative] {
+        [
+            LuxNative(name: "clock", arity: 0) { _ in
+                .number(ProcessInfo.processInfo.systemUptime)
+            },
+            LuxNative(name: "epoch", arity: 0) { _ in
+                .number(Date().timeIntervalSince1970)
+            },
+            LuxNative(name: "typeof", arity: 1) { args in
+                .string(typeName(args[0]))
+            },
+            LuxNative(name: "help", arity: nil) { args in
+                guard let vm = NativeHost.current else {
+                    throw NativeError.message("help() requires an active VM.")
+                }
+                if args.count > 1 {
+                    vm.emit("Usage: help() or help(name)\n")
+                    return .nil
+                }
+                if args.count == 1 {
+                    guard case .string(let name) = args[0] else {
+                        vm.emit("help(name) expects a string name.\n")
+                        return .nil
+                    }
+                    LuxHelp.render(name: name, globals: vm.allGlobals, print: vm.emit)
+                } else {
+                    LuxHelp.render(name: nil, globals: vm.allGlobals, print: vm.emit)
+                }
+                return .nil
+            },
+            LuxNative(name: "len", arity: 1) { args in
+                switch args[0] {
+                case .string(let s):
+                    return .number(Double(s.count))
+                case .array(let a):
+                    return .number(Double(a.elements.count))
+                default:
+                    throw NativeError.message("len() expects a string or array.")
+                }
+            },
+            LuxNative(name: "readFile", arity: 1) { args in
+                guard case .string(let path) = args[0] else {
+                    throw NativeError.message("readFile() expects a string path.")
+                }
+                let url = try SandboxFS.resolve(path)
+                guard let data = try? Data(contentsOf: url),
+                      let text = String(data: data, encoding: .utf8) else {
+                    throw NativeError.message("Could not read file '\(path)'.")
+                }
+                return .string(text)
+            },
+            LuxNative(name: "writeFile", arity: 2) { args in
+                guard case .string(let path) = args[0],
+                      case .string(let content) = args[1] else {
+                    throw NativeError.message("writeFile(path, content) expects strings.")
+                }
+                let url = try SandboxFS.resolve(path)
+                try? FileManager.default.createDirectory(
+                    at: url.deletingLastPathComponent(),
+                    withIntermediateDirectories: true
+                )
+                do {
+                    try content.write(to: url, atomically: true, encoding: .utf8)
+                } catch {
+                    throw NativeError.message("Could not write file '\(path)'.")
+                }
+                return .bool(true)
+            },
+            LuxNative(name: "appendFile", arity: 2) { args in
+                guard case .string(let path) = args[0],
+                      case .string(let content) = args[1] else {
+                    throw NativeError.message("appendFile(path, content) expects strings.")
+                }
+                let url = try SandboxFS.resolve(path)
+                let existing = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+                do {
+                    try (existing + content).write(to: url, atomically: true, encoding: .utf8)
+                } catch {
+                    throw NativeError.message("Could not append file '\(path)'.")
+                }
+                return .bool(true)
+            },
+            LuxNative(name: "deleteFile", arity: 1) { args in
+                guard case .string(let path) = args[0] else {
+                    throw NativeError.message("deleteFile() expects a string path.")
+                }
+                let url = try SandboxFS.resolve(path)
+                try? FileManager.default.removeItem(at: url)
+                return .bool(true)
+            },
+            LuxNative(name: "fileExists", arity: 1) { args in
+                guard case .string(let path) = args[0] else {
+                    throw NativeError.message("fileExists() expects a string path.")
+                }
+                let url = try SandboxFS.resolve(path)
+                return .bool(FileManager.default.fileExists(atPath: url.path))
+            },
+            LuxNative(name: "listDir", arity: nil) { args in
+                let dir: URL
+                if args.isEmpty {
+                    dir = SandboxFS.rootURL
+                } else if case .string(let path) = args[0] {
+                    dir = try SandboxFS.resolve(path)
+                } else {
+                    throw NativeError.message("listDir([path]) expects an optional string.")
+                }
+                let names = (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []
+                return .array(LuxArray(names.sorted().map { Value.string($0) }))
+            },
+            LuxNative(name: "assert", arity: nil) { args in
+                guard !args.isEmpty else {
+                    throw NativeError.message("assert(condition, [message])")
+                }
+                if !args[0].isTruthy {
+                    let msg: String
+                    if args.count >= 2, case .string(let m) = args[1] {
+                        msg = m
+                    } else {
+                        msg = "Assertion failed."
+                    }
+                    throw NativeError.message(msg)
+                }
+                return .nil
+            },
+            // Background static-file HTTP server rooted at the project folder.
+            LuxNative(name: "httpServe", arity: nil) { args in
+                guard !args.isEmpty, case .number(let portNum) = args[0] else {
+                    throw NativeError.message("httpServe(port, [subdir])")
+                }
+                let port = UInt16(clamping: Int(portNum))
+                var root = SandboxFS.rootURL
+                var label = root.path
+                if args.count >= 2, case .string(let sub) = args[1] {
+                    root = try SandboxFS.resolve(sub)
+                    label = sub
+                }
+                try LuxHTTPServer.start(port: port, root: root)
+                if let vm = NativeHost.current {
+                    vm.emit("HTTP server listening on http://127.0.0.1:\(port)/\n")
+                    vm.emit("  serving: \(label)\n")
+                    vm.emit("  open that URL in Safari (same device / simulator)\n")
+                    vm.emit("  server keeps running after this script ends\n")
+                    vm.emit("  stop with: httpStop();\n")
+                }
+                return .bool(true)
+            },
+            LuxNative(name: "httpStop", arity: 0) { _ in
+                LuxHTTPServer.stop()
+                if let vm = NativeHost.current {
+                    vm.emit("HTTP server stopped.\n")
+                }
+                return .bool(true)
+            },
+            LuxNative(name: "parseJSON", arity: 1) { args in
+                guard case .string(let text) = args[0],
+                      let data = text.data(using: .utf8) else {
+                    throw NativeError.message("parseJSON() expects a string.")
+                }
+                let obj = try JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed])
+                return JSONBridge.fromJSON(obj)
+            },
+            LuxNative(name: "toJSON", arity: 1) { args in
+                let obj = try JSONBridge.toJSON(args[0])
+                let data = try JSONSerialization.data(withJSONObject: obj, options: [.fragmentsAllowed])
+                guard let text = String(data: data, encoding: .utf8) else {
+                    throw NativeError.message("toJSON() failed to encode.")
+                }
+                return .string(text)
+            },
+            LuxNative(name: "httpGet", arity: 1) { args in
+                guard case .string(let urlString) = args[0] else {
+                    throw NativeError.message("httpGet() expects a URL string.")
+                }
+                return try HTTPBridge.request(method: "GET", urlString: urlString, body: nil, headers: nil)
+            },
+            LuxNative(name: "httpPost", arity: 2) { args in
+                guard case .string(let urlString) = args[0],
+                      case .string(let body) = args[1] else {
+                    throw NativeError.message("httpPost(url, body) expects strings.")
+                }
+                return try HTTPBridge.request(method: "POST", urlString: urlString, body: body, headers: nil)
+            },
+            // httpRequest(method, url, [body], [headersDict])
+            LuxNative(name: "httpRequest", arity: nil) { args in
+                guard args.count >= 2,
+                      case .string(let method) = args[0],
+                      case .string(let urlString) = args[1] else {
+                    throw NativeError.message("httpRequest(method, url, [body], [headers])")
+                }
+                var body: String?
+                if args.count >= 3 {
+                    switch args[2] {
+                    case .nil: body = nil
+                    case .string(let s): body = s
+                    default:
+                        throw NativeError.message("httpRequest body must be a string or nil.")
+                    }
+                }
+                var headers: [String: String]?
+                if args.count >= 4 {
+                    headers = HTTPBridge.headerMap(args[3])
+                }
+                return try HTTPBridge.request(
+                    method: method,
+                    urlString: urlString,
+                    body: body,
+                    headers: headers
+                )
+            },
+            LuxNative(name: "sha256", arity: 1) { args in
+                guard case .string(let text) = args[0],
+                      let data = text.data(using: .utf8) else {
+                    throw NativeError.message("sha256() expects a string.")
+                }
+                let digest = SHA256.hash(data: data)
+                return .string(digest.map { String(format: "%02x", $0) }.joined())
+            },
+            LuxNative(name: "hmacSha256", arity: 2) { args in
+                guard case .string(let key) = args[0],
+                      case .string(let text) = args[1],
+                      let keyData = key.data(using: .utf8),
+                      let msg = text.data(using: .utf8) else {
+                    throw NativeError.message("hmacSha256(key, text) expects strings.")
+                }
+                let mac = HMAC<SHA256>.authenticationCode(for: msg, using: SymmetricKey(data: keyData))
+                return .string(mac.map { String(format: "%02x", $0) }.joined())
+            },
+            LuxNative(name: "markdownToHtml", arity: 1) { args in
+                guard case .string(let md) = args[0] else {
+                    throw NativeError.message("markdownToHtml() expects a string.")
+                }
+                return .string(Markdown.toHTML(md))
+            },
+            LuxNative(name: "renderMarkdown", arity: 1) { args in
+                guard case .string(let path) = args[0] else {
+                    throw NativeError.message("renderMarkdown(path) expects a string path.")
+                }
+                let url = try SandboxFS.resolve(path)
+                let md = try String(contentsOf: url, encoding: .utf8)
+                return .string(Markdown.toHTML(md))
+            },
+            LuxNative(name: "renderTemplate", arity: 2) { args in
+                guard case .string(let path) = args[0] else {
+                    throw NativeError.message("renderTemplate(path, ctx) expects a path string.")
+                }
+                let url = try SandboxFS.resolve(path)
+                let tpl = try String(contentsOf: url, encoding: .utf8)
+                let ctx = TemplateEngine.context(from: args[1])
+                return .string(try TemplateEngine.render(tpl, ctx: ctx))
+            },
+            LuxNative(name: "parseXml", arity: 2) { args in
+                guard case .string(let xml) = args[0],
+                      case .string(let tag) = args[1] else {
+                    throw NativeError.message("parseXml(xmlString, tagName) expects strings.")
+                }
+                return .array(try XmlExtract.parse(xml, tagName: tag))
+            },
+            LuxNative(name: "formatLux", arity: 1) { args in
+                guard case .string(let source) = args[0] else {
+                    throw NativeError.message("formatLux() expects a string.")
+                }
+                return .string(LuxFormatter.format(source))
+            },
+            // dbConnect("sqlite", "relative/path.sqlite") -> numeric handle
+            LuxNative(name: "dbConnect", arity: 2) { args in
+                guard case .string(let driver) = args[0],
+                      case .string(let path) = args[1] else {
+                    throw NativeError.message("dbConnect(driver, path) expects strings.")
+                }
+                guard driver == "sqlite" else {
+                    throw NativeError.message("dbConnect: only 'sqlite' is supported on Apple.")
+                }
+                let id = try SQLiteBridge.connect(path: path)
+                return .number(Double(id))
+            },
+            LuxNative(name: "dbQuery", arity: 2) { args in
+                guard case .number(let handle) = args[0],
+                      case .string(let sql) = args[1] else {
+                    throw NativeError.message("dbQuery(conn, sql) expects a handle and SQL string.")
+                }
+                return .array(try SQLiteBridge.query(handle: Int(handle), sql: sql))
+            },
+            LuxNative(name: "dbClose", arity: 1) { args in
+                guard case .number(let handle) = args[0] else {
+                    throw NativeError.message("dbClose(conn) expects a connection handle.")
+                }
+                return .bool(SQLiteBridge.close(handle: Int(handle)))
+            },
+        ]
+    }
+
+    private static func typeName(_ value: Value) -> String {
+        switch value {
+        case .nil: return "nil"
+        case .bool: return "bool"
+        case .number: return "number"
+        case .string: return "string"
+        case .array: return "array"
+        case .dict: return "dict"
+        case .function, .closure, .native, .boundMethod: return "function"
+        case .class: return "class"
+        case .instance: return "instance"
+        }
+    }
+}
+
+enum JSONBridge {
+    static func fromJSON(_ any: Any) -> Value {
+        switch any {
+        case let n as NSNumber:
+            // Distinguish booleans boxed as NSNumber.
+            if CFGetTypeID(n) == CFBooleanGetTypeID() {
+                return .bool(n.boolValue)
+            }
+            return .number(n.doubleValue)
+        case let s as String:
+            return .string(s)
+        case let arr as [Any]:
+            return .array(LuxArray(arr.map(fromJSON)))
+        case let dict as [String: Any]:
+            return .dict(dict.mapValues(fromJSON))
+        case is NSNull:
+            return .nil
+        default:
+            return .nil
+        }
+    }
+
+    static func toJSON(_ value: Value) throws -> Any {
+        switch value {
+        case .nil:
+            return NSNull()
+        case .bool(let b):
+            return b
+        case .number(let n):
+            return n
+        case .string(let s):
+            return s
+        case .array(let a):
+            return try a.elements.map { try toJSON($0) }
+        case .dict(let d):
+            return try d.mapValues { try toJSON($0) }
+        case .instance(let inst):
+            return try inst.fields.mapValues { try toJSON($0) }
+        default:
+            throw NativeError.message("toJSON() cannot serialize this value.")
+        }
+    }
+}
+
+enum HTTPBridge {
+    static func headerMap(_ value: Value) -> [String: String]? {
+        switch value {
+        case .nil:
+            return nil
+        case .dict(let d):
+            var out: [String: String] = [:]
+            for (k, v) in d {
+                out[k] = v.description
+            }
+            return out
+        case .instance(let inst):
+            var out: [String: String] = [:]
+            for (k, v) in inst.fields {
+                out[k] = v.description
+            }
+            return out
+        default:
+            return nil
+        }
+    }
+
+    static func request(
+        method: String,
+        urlString: String,
+        body: String?,
+        headers: [String: String]?
+    ) throws -> Value {
+        guard let url = URL(string: urlString) else {
+            return .nil
+        }
+        var req = URLRequest(url: url, timeoutInterval: 30)
+        req.httpMethod = method
+        req.setValue("lux/apple", forHTTPHeaderField: "User-Agent")
+        if let body {
+            req.httpBody = body.data(using: .utf8)
+            if headers?["Content-Type"] == nil && headers?["content-type"] == nil {
+                req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            }
+        }
+        if let headers {
+            for (k, v) in headers {
+                req.setValue(v, forHTTPHeaderField: k)
+            }
+        }
+
+        final class Box: @unchecked Sendable {
+            var data: Data?
+            var error: Error?
+        }
+        let box = Box()
+        let sem = DispatchSemaphore(value: 0)
+        URLSession.shared.dataTask(with: req) { data, _, error in
+            box.data = data
+            box.error = error
+            sem.signal()
+        }.resume()
+        sem.wait()
+
+        if box.error != nil { return .nil }
+        guard let data = box.data, let text = String(data: data, encoding: .utf8) else {
+            return .nil
+        }
+        return .string(text)
+    }
+}

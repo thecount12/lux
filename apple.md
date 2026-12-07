@@ -1,0 +1,86 @@
+# Lux9 Native Swift Port & Multi-Platform IDE Plan
+
+## Vision & Architecture
+Rewrite the Lux9 bytecode compiler, VM, and standard library in pure, zero-dependency Swift. Building the runtime as a standalone **Swift Package** allows the exact same engine to power native apps on **iPadOS**, **macOS**, and **visionOS**, while keeping the UI minimal and avoiding heavy external libraries.
+
+### Repository Structure
+Keep the C/Plan 9/POSIX roots untouched and isolate the Apple ecosystem port in a dedicated directory on your branch:
+
+```text
+lux/
+├── plan9/              # Existing Plan 9 source
+├── posix/              # Existing POSIX C source (reference implementation)
+└── apple/              # New pure-Swift workspace
+    ├── LuxCore/        # Swift Package (Bytecode Compiler, VM, StdLib)
+    └── LuxIDE/         # Multi-platform SwiftUI App (iPadOS, macOS, visionOS)
+```
+
+---
+
+## Phase 1: `LuxCore` — Pure Swift VM & Compiler
+*Goal: Port `posix/*` logic into clean, idiomatic Swift using only Apple's built-in frameworks (`Foundation`, `CryptoKit`, `Network`).*
+
+### 1.1 Lexer & AST / Bytecode Compiler
+- [x] **Scanner (`Scanner.swift`)**: Port tokenizing logic from C. Use Swift `String.Index` or `UTF8View` for fast character scanning.
+- [x] **Chunk & OpCodes (`Bytecode.swift`)**: Define opcodes using a Swift `enum OpCode: UInt8` (e.g., `.constant`, `.add`, `.jump`, `.call`, `.closure`).
+- [x] **Compiler (`Compiler.swift`)**: Pratt parser / single-pass bytecode emitter with collected errors (line numbers for IDE highlights). fun/call/closures/class/import/array done.
+
+### 1.2 Virtual Machine & Memory
+- [x] **Value Representation (`Value.swift`)**: Use a tagged `enum Value` instead of C unions/NaN-boxing for safety and readability:
+  - `.number(Double)`
+  - `.bool(Bool)`
+  - `.string(String)`
+  - `.array([Value])`
+  - `.dict([String: Value])`
+  - `.function(LuxClosure)` *(deferred — with VM object model)*
+  - `.instance(LuxInstance)` *(deferred — with VM object model)*
+  - `.nil`
+- [x] **Memory Management**: Rely on Swift **ARC** instead of porting the mark-and-sweep GC. *(Note: Use `weak` or `unowned` references only if circular references become an issue in long-running servers).*
+- [x] **VM Execution Loop (`VM.swift`)**: Bytecode dispatch loop with call/closure/upvalues, class/instance, arrays, import, and natives.
+- [x] **Output Routing**: Instead of calling C `printf`, route `print` and runtime errors to an injectable closure `var onOutput: (String) -> Void` so the SwiftUI console captures output live.
+
+### 1.3 Stripped-Down Standard Library
+Keep only what makes sense in a sandboxed Apple app environment:
+- [x] **Core Runtime**: `typeof()`, `clock()`, `epoch()`, `len()` (no process-killing `exit()`).
+- [x] **File I/O**: `readFile` / `writeFile` / `appendFile` / `deleteFile` / `fileExists` / `listDir` scoped to Documents via `FileManager`.
+- [x] **JSON / XML**: `parseJSON` / `toJSON` via `JSONSerialization`; `parseXml(xml, tag)` tag extractor (posix parity).
+- [x] **Templates & Markdown**: `renderTemplate` (`{{ }}`, `{% for %}`) and `markdownToHtml` / `renderMarkdown` in `TextNatives.swift`.
+- [x] **Crypto**: `sha256` / `hmacSha256` via Apple's `CryptoKit` (`SHA256`, `HMAC<SHA256>`).
+- [x] **HTTP Client**: `httpGet` / `httpPost` / `httpRequest` via `URLSession` (sync bridge).
+- [x] **SQLite**: `dbConnect("sqlite", path)` / `dbQuery` / `dbClose` via system `libsqlite3`, Documents-sandboxed.
+- [x] **HTTP Server**: `httpServe(port, [subdir])` / `httpStop()` via `NWListener` — static files from the project root (full posix `Server` route callbacks still TODO).
+- [x] **Omitted from iOS/iPadOS**: `fork()`, raw shell `run()`, and non-SQLite DB drivers (postgres/mysql/oracle).
+- [x] **Project root**: `SandboxFS.rootURL` — Documents by default; macOS IDE can point at a posix lux checkout.
+
+---
+
+## Phase 2: `LuxIDE` — Lightweight Multi-Platform UI
+*Goal: A clean, raw, distraction-free code editor with zero third-party UI libraries, keeping graphics simple.*
+
+### 2.1 Core Layout (SwiftUI)
+- [x] **Project Setup**: Create a Multiplatform App target in Xcode (`iPadOS`, `macOS`, `visionOS`) linking `LuxCore`. *(XcodeGen project at `apple/LuxIDE/` with schemes `LuxIDE_iOS` / `_macOS` / `_visionOS`.)*
+- [x] **Split View**: `NavigationSplitView` with Documents sidebar + editor/console.
+  - **Left Sidebar**: `.lux` files in the app `Documents` folder (`+` / delete / open).
+  - **Center Pane**: Code editor (auto-saves on Run).
+  - **Bottom / Right Pane**: Monospaced output console with `Run` (Cmd+R) and `Clear` buttons.
+
+### 2.2 Raw Lightweight Code Editor
+- [x] **Starter Editor**: Replaced by `CodeEditor` (`UITextView` / `NSTextView`) with monospaced font and autocorrect/smart-quotes off.
+- [x] **Syntax Highlighting**: `LuxHighlighter` colors keywords, strings, numbers, and `//` comments; compile-error lines get a red wash. Missing-`;` errors also print a console tip (`← missing semicolon?`).
+- [x] **Line numbers / Find / Export**: Gutter line numbers; ⌘F find bar; Export (macOS save panel) / Share (iOS).
+- [x] **macOS Open Project Folder**: Sidebar **Open Folder…** (⇧⌘O) points Lux at your posix repo — edit/run the same `examples/*.lux` / `tests/*.lux` files. **Documents** resets to the sandboxed folder.
+
+---
+
+## Phase 3: Cross-Platform Polish & Parity
+- [x] **Test Suite**: 57 LuxCore tests including parity runners for `tests/basicoop.lux`, `closure.lux`, `c28_methods.lux`, etc.
+- [x] **macOS / iOS / visionOS builds**: All three schemes build.
+- [x] **Developer Tools**: `LuxFormatter` / `LuxLint` in LuxCore; IDE **Format** (⇧⌘I) and **Lint** (⇧⌘L) toolbar buttons; also `formatLux()` native.
+
+---
+
+## Next Immediate Steps
+1. Open **only** `apple/LuxIDE/LuxIDE.xcodeproj`.
+2. Scheme **LuxIDE_macOS** → Run → **Open Folder…** → select your `lux` repo (or `tests/`) → open a `.lux` file → ⌘R.
+3. Later: full posix `Server` route callbacks, more example coverage, iCloud/Files picker on iPad.
+

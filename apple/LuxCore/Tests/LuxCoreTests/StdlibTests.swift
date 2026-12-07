@@ -1,0 +1,81 @@
+import Foundation
+import Testing
+@testable import LuxCore
+
+@Suite("Stdlib")
+struct StdlibTests {
+    private func run(_ source: String) -> (InterpretResult, String) {
+        SandboxFS.resetToDocuments()
+        var output = ""
+        let vm = VM(onOutput: { output += $0 })
+        return (vm.interpret(source), output)
+    }
+
+    @Test("help lists natives and documents httpServe")
+    func helpNative() {
+        let (listResult, listOut) = run("help();")
+        #expect(listResult == .ok)
+        #expect(listOut.contains("httpServe"))
+        #expect(listOut.contains("LuxCore"))
+
+        let (oneResult, oneOut) = run(#"help("httpServe");"#)
+        #expect(oneResult == .ok)
+        #expect(oneOut.contains("httpServe(port"))
+        #expect(oneOut.contains("static-file"))
+
+        let (missResult, missOut) = run(#"help("Server");"#)
+        #expect(missResult == .ok)
+        #expect(missOut.contains("httpServe") || missOut.contains("Did you mean"))
+    }
+
+    @Test("sha256 and hmacSha256")
+    func crypto() {
+        let (result, output) = run(#"""
+        print sha256("abc");
+        print hmacSha256("key", "abc");
+        """#)
+        #expect(result == .ok)
+        // Known SHA-256("abc")
+        #expect(output.contains("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"))
+        #expect(output.split(separator: "\n").count >= 2)
+    }
+
+    @Test("markdownToHtml basics")
+    func markdown() {
+        let (result, output) = run(#"""
+        print markdownToHtml("# Hi\n\nHello **world**");
+        """#)
+        #expect(result == .ok)
+        #expect(output.contains("<h1>Hi</h1>"))
+        #expect(output.contains("<strong>world</strong>"))
+    }
+
+    @Test("renderTemplate with for and vars")
+    func templates() throws {
+        let tplURL = try SandboxFS.resolve("t_apple.tpl")
+        try """
+        Hello {{ name }}
+        {% for x in items %}[{{ x }}]{% endfor %}
+        """.write(to: tplURL, atomically: true, encoding: .utf8)
+
+        // Build ctx via JSON → dict
+        let (result, output) = run(#"""
+        var ctx = parseJSON("{\"name\":\"Lux\",\"items\":[\"a\",\"b\"]}");
+        print renderTemplate("t_apple.tpl", ctx);
+        """#)
+        #expect(result == .ok)
+        #expect(output.contains("Hello Lux"))
+        #expect(output.contains("[a][b]"))
+        try? FileManager.default.removeItem(at: tplURL)
+    }
+
+    @Test("missing semicolon surfaces compile error")
+    func missingSemicolon() {
+        let (result, _) = run("print 1\nprint 2;")
+        guard case .compileError(let errors) = result else {
+            Issue.record("expected compile error")
+            return
+        }
+        #expect(errors.contains { $0.message.contains("';'") })
+    }
+}
