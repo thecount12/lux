@@ -14,15 +14,41 @@ enum ChatClient {
         var numCtx: Int?
     }
 
+    struct TokenUsage: Sendable, Equatable {
+        var promptTokens: Int?
+        var completionTokens: Int?
+        var totalTokens: Int?
+
+        var summary: String {
+            var parts: [String] = []
+            if let p = promptTokens { parts.append("in \(p)") }
+            if let c = completionTokens { parts.append("out \(c)") }
+            if let t = totalTokens, promptTokens == nil || completionTokens == nil {
+                parts.append("total \(t)")
+            } else if let t = totalTokens, promptTokens != nil, completionTokens != nil {
+                // keep total only if it adds info beyond in+out
+                if t != (promptTokens ?? 0) + (completionTokens ?? 0) {
+                    parts.append("total \(t)")
+                }
+            }
+            return parts.isEmpty ? "" : parts.joined(separator: " · ")
+        }
+    }
+
     struct RequestBody: Encodable {
         var model: String
         var messages: [Message]
         var stream: Bool
         var max_tokens: Int?
         var options: OllamaOptions?
+        var stream_options: StreamOptions?
 
         struct OllamaOptions: Encodable {
             var num_ctx: Int?
+        }
+
+        struct StreamOptions: Encodable {
+            var include_usage: Bool
         }
 
         init(model: String, messages: [Message], stream: Bool, generation: GenerationOptions = .init()) {
@@ -35,11 +61,14 @@ enum ChatClient {
             } else {
                 self.options = nil
             }
+            // OpenAI-compatible: ask for usage on the final SSE chunk.
+            self.stream_options = stream ? StreamOptions(include_usage: true) : nil
         }
     }
 
     enum StreamEvent: Sendable {
         case delta(String)
+        case usage(TokenUsage)
         case finished
         case failed(String)
     }
@@ -167,6 +196,9 @@ enum ChatClient {
                     onEvent(.finished)
                     return
                 }
+                if let usage = parseUsageJSON(payload) {
+                    onEvent(.usage(usage))
+                }
                 if let delta = parseDelta(payload), !delta.isEmpty {
                     sawDelta = true
                     onEvent(.delta(delta))
@@ -220,6 +252,9 @@ enum ChatClient {
                 onEvent(.failed(text))
                 return
             }
+            if let usage = parseUsageData(data) {
+                onEvent(.usage(usage))
+            }
             if let content = parseMessageContent(data), !content.isEmpty {
                 onEvent(.delta(content))
                 onEvent(.finished)
@@ -258,5 +293,42 @@ enum ChatClient {
             return nil
         }
         return content
+    }
+
+    private static func parseUsageJSON(_ json: String) -> TokenUsage? {
+        guard let data = json.data(using: .utf8) else { return nil }
+        return parseUsageData(data)
+    }
+
+    private static func parseUsageData(_ data: Data) -> TokenUsage? {
+        guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return nil
+        }
+        if let usage = obj["usage"] as? [String: Any] {
+            let prompt = intValue(usage["prompt_tokens"]) ?? intValue(usage["input_tokens"])
+            let completion = intValue(usage["completion_tokens"]) ?? intValue(usage["output_tokens"])
+            let total = intValue(usage["total_tokens"])
+            if prompt != nil || completion != nil || total != nil {
+                return TokenUsage(promptTokens: prompt, completionTokens: completion, totalTokens: total)
+            }
+        }
+        // Native Ollama fields sometimes appear on the root object.
+        let prompt = intValue(obj["prompt_eval_count"])
+        let completion = intValue(obj["eval_count"])
+        if prompt != nil || completion != nil {
+            let total: Int? = {
+                if let p = prompt, let c = completion { return p + c }
+                return nil
+            }()
+            return TokenUsage(promptTokens: prompt, completionTokens: completion, totalTokens: total)
+        }
+        return nil
+    }
+
+    private static func intValue(_ any: Any?) -> Int? {
+        if let i = any as? Int { return i }
+        if let n = any as? NSNumber { return n.intValue }
+        if let d = any as? Double { return Int(d) }
+        return nil
     }
 }

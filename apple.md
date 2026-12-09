@@ -102,6 +102,7 @@ Keep only what makes sense in a sandboxed Apple app environment:
 - [x] **Delete individual turns** (swipe / context menu / ✕) **and keep Clear** for wipe-all. Both stay.
 - [ ] **Resubmit / edit & resend** last user message — useful after model swaps; easy to get wrong (truncate history vs branch). Park until delete-turns feels good.
 - [x] **Context setting** — history budget (trim older turns), optional `max_tokens` + Ollama `num_ctx`. Defaults ~24k chars iPad / ~48k macOS.
+- [x] **Usage (compact)** — collapsed disclosure under composer: chars sent + provider tokens when returned (`stream_options.include_usage`).
 - [ ] **Selection-only attach** (not whole buffer) + clearer “attached” chip when toggle is on.
 - [ ] **macOS side panel** optional; sheet stays default on iPad.
 

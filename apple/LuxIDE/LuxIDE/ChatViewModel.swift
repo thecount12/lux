@@ -13,6 +13,23 @@ struct ChatTurn: Identifiable, Equatable {
     }
 }
 
+/// Compact stats for the last outbound request (collapsed in the UI by default).
+struct ChatUsageReport: Equatable {
+    var charsSent: Int
+    var messageCount: Int
+    var trimmed: Bool
+    var tokens: ChatClient.TokenUsage?
+
+    var headline: String {
+        var s = "\(charsSent) chars · \(messageCount) msg"
+        if trimmed { s += " · trimmed" }
+        if let t = tokens?.summary, !t.isEmpty {
+            s += " · \(t)"
+        }
+        return s
+    }
+}
+
 @MainActor
 @Observable
 final class ChatViewModel {
@@ -25,6 +42,9 @@ final class ChatViewModel {
     var availableModels: [String] = []
     var isLoadingModels = false
     var modelsError: String = ""
+    /// Last request size / tokens — DisclosureGroup in ChatView stays collapsed.
+    var lastUsage: ChatUsageReport?
+    var showUsageDetails = false
 
     /// Approximate history budget (characters) sent to the model. Older turns drop first.
     var contextBudgetChars: Int {
@@ -124,6 +144,7 @@ final class ChatViewModel {
         cancel()
         turns = []
         status = ""
+        lastUsage = nil
     }
 
     /// Remove one turn. If it's the in-flight assistant reply, cancel streaming first.
@@ -165,6 +186,14 @@ final class ChatViewModel {
             return ChatClient.Message(role: turn.role, content: turn.content)
         }
         let trimmed = ChatClient.trimMessages(fullOutbound, budgetChars: contextBudgetChars)
+        let outbound = trimmed.messages
+        let charsSent = outbound.reduce(0) { $0 + $1.content.count }
+        lastUsage = ChatUsageReport(
+            charsSent: charsSent,
+            messageCount: outbound.count,
+            trimmed: trimmed.trimmed,
+            tokens: nil
+        )
         status = trimmed.trimmed
             ? "Thinking… (trimmed older messages)"
             : "Thinking…"
@@ -176,7 +205,6 @@ final class ChatViewModel {
             maxTokens: maxTokens > 0 ? maxTokens : nil,
             numCtx: numCtx > 0 ? numCtx : nil
         )
-        let outbound = trimmed.messages
 
         streamTask = Task { [weak self] in
             let events = AsyncStream<ChatClient.StreamEvent> { continuation in
@@ -192,7 +220,7 @@ final class ChatViewModel {
                         switch event {
                         case .finished, .failed:
                             continuation.finish()
-                        case .delta:
+                        case .delta, .usage:
                             break
                         }
                     }
@@ -212,6 +240,12 @@ final class ChatViewModel {
                 turns[idx].content += text
             }
             status = "Streaming…"
+        case .usage(let tokens):
+            if lastUsage != nil {
+                lastUsage?.tokens = tokens
+            } else {
+                lastUsage = ChatUsageReport(charsSent: 0, messageCount: 0, trimmed: false, tokens: tokens)
+            }
         case .finished:
             isStreaming = false
             streamTask = nil

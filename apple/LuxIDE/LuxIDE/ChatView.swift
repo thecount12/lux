@@ -169,6 +169,30 @@ struct ChatView: View {
                 .disabled(chat.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || chat.isStreaming)
                 .keyboardShortcut(.return, modifiers: .command)
             }
+
+            if let usage = chat.lastUsage {
+                DisclosureGroup(isExpanded: $chat.showUsageDetails) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Sent \(usage.charsSent) characters across \(usage.messageCount) message(s).")
+                        if usage.trimmed {
+                            Text("Older history trimmed to fit the context budget.")
+                        }
+                        if let tokens = usage.tokens, !tokens.summary.isEmpty {
+                            Text("Provider tokens: \(tokens.summary)")
+                        } else {
+                            Text("Provider did not return token counts (common on some Ollama builds).")
+                        }
+                    }
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                } label: {
+                    Text(usage.headline)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+            }
         }
         .padding(12)
     }
