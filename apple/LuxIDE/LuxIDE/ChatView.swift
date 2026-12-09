@@ -8,7 +8,7 @@ struct ChatView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                if !chat.hasAPIKey {
+                if chat.needsAPIKeyHint {
                     setupBanner
                 }
                 transcript
@@ -44,7 +44,7 @@ struct ChatView: View {
 
     private var setupBanner: some View {
         HStack {
-            Text("Add an API key in settings to talk to an OpenAI-compatible endpoint.")
+            Text("Cloud endpoints need an API key in Settings. LAN Ollama can leave the key blank.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
             Spacer()
@@ -182,15 +182,42 @@ struct ChatSettingsView: View {
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         #endif
-                    TextField("Model", text: $chat.model)
+                    Text("Use `http://10.0.0.22:11434/v1` for Ollama (must include `/v1`).")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Section("Model") {
+                    TextField("Model name", text: $chat.model)
                         #if os(iOS) || os(visionOS)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         #endif
+                    if !chat.availableModels.isEmpty {
+                        Picker("From server", selection: $chat.model) {
+                            ForEach(chat.availableModels, id: \.self) { name in
+                                Text(name).tag(name)
+                            }
+                        }
+                    }
+                    Button {
+                        chat.refreshModels()
+                    } label: {
+                        if chat.isLoadingModels {
+                            Text("Loading models…")
+                        } else {
+                            Text("Refresh models")
+                        }
+                    }
+                    .disabled(chat.isLoadingModels)
+                    if !chat.modelsError.isEmpty {
+                        Text(chat.modelsError)
+                            .font(.caption)
+                            .foregroundStyle(.red)
+                    }
                 }
                 Section("API key") {
-                    SecureField("sk-… or provider token", text: $chat.apiKey)
-                    Text("Stored in Keychain on this device. Works with OpenAI, Azure OpenAI-compatible gateways, Ollama (`http://127.0.0.1:11434/v1`), etc.")
+                    SecureField("optional for Ollama; required for OpenAI", text: $chat.apiKey)
+                    Text("Stored in Keychain. Leave blank for LAN Ollama.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -204,9 +231,14 @@ struct ChatSettingsView: View {
                     Button("Done") { dismiss() }
                 }
             }
+            .onAppear {
+                if chat.availableModels.isEmpty {
+                    chat.refreshModels()
+                }
+            }
         }
         #if os(macOS)
-        .frame(minWidth: 420, minHeight: 280)
+        .frame(minWidth: 420, minHeight: 320)
         #endif
     }
 }

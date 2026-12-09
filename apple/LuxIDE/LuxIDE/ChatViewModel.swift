@@ -22,6 +22,9 @@ final class ChatViewModel {
     var isStreaming = false
     var status: String = ""
     var showSettings = false
+    var availableModels: [String] = []
+    var isLoadingModels = false
+    var modelsError: String = ""
 
     var baseURL: String {
         didSet { UserDefaults.standard.set(baseURL, forKey: Self.baseURLKey) }
@@ -49,8 +52,40 @@ final class ChatViewModel {
         apiKey = ChatKeychain.loadAPIKey()
     }
 
-    var hasAPIKey: Bool {
-        !apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    /// Cloud providers need a key; LAN Ollama does not.
+    var needsAPIKeyHint: Bool {
+        let host = (URL(string: baseURL)?.host ?? "").lowercased()
+        if host == "localhost" || host == "127.0.0.1" || host.hasPrefix("10.")
+            || host.hasPrefix("192.168.") || host.hasPrefix("172.") {
+            return false
+        }
+        return apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    func refreshModels() {
+        guard !isLoadingModels else { return }
+        isLoadingModels = true
+        modelsError = ""
+        let base = baseURL
+        let key = apiKey
+        Task {
+            do {
+                let names = try await ChatClient.listModels(baseURL: base, apiKey: key)
+                availableModels = names
+                if model.isEmpty, let first = names.first {
+                    model = first
+                } else if !names.isEmpty, !names.contains(model) {
+                    // keep typed model, but surface that it's not in the list
+                }
+                if names.isEmpty {
+                    modelsError = "No models returned — check base URL ends with /v1"
+                }
+            } catch {
+                modelsError = error.localizedDescription
+                availableModels = []
+            }
+            isLoadingModels = false
+        }
     }
 
     func clear() {

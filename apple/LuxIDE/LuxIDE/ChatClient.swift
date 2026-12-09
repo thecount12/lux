@@ -19,6 +19,45 @@ enum ChatClient {
         case failed(String)
     }
 
+    /// `GET {baseURL}/models` — OpenAI-compatible (Ollama `/v1/models` works).
+    static func listModels(baseURL: String, apiKey: String) async throws -> [String] {
+        let root = baseURL.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        guard let url = URL(string: root + "/models") else {
+            throw URLError(.badURL)
+        }
+        var request = URLRequest(url: url)
+        request.httpMethod = "GET"
+        request.timeoutInterval = 15
+        applyAuth(&request, apiKey: apiKey)
+        let (data, response) = try await URLSession.shared.data(for: request)
+        if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
+            let text = String(data: data, encoding: .utf8) ?? "HTTP \(http.statusCode)"
+            throw NSError(domain: "ChatClient", code: http.statusCode, userInfo: [
+                NSLocalizedDescriptionKey: text,
+            ])
+        }
+        guard let obj = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return []
+        }
+        // OpenAI / Ollama v1: { "data": [ { "id": "…" }, … ] }
+        if let dataArr = obj["data"] as? [[String: Any]] {
+            return dataArr.compactMap { $0["id"] as? String }.sorted()
+        }
+        // Native Ollama /api/tags shape if someone points baseURL at :11434 without /v1
+        if let models = obj["models"] as? [[String: Any]] {
+            return models.compactMap { $0["name"] as? String }.sorted()
+        }
+        return []
+    }
+
+    private static func applyAuth(_ request: inout URLRequest, apiKey: String) {
+        let key = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Ollama ignores auth; cloud providers need Bearer. Empty key is OK for LAN Ollama.
+        if !key.isEmpty {
+            request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
+        }
+    }
+
     /// Stream assistant tokens. Calls `onEvent` on the cooperative task's executor;
     /// callers should hop to MainActor as needed.
     static func streamChat(
@@ -33,15 +72,11 @@ enum ChatClient {
             onEvent(.failed("Invalid base URL."))
             return
         }
-        if apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            onEvent(.failed("API key is empty — open Chat settings."))
-            return
-        }
 
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
+        applyAuth(&request, apiKey: apiKey)
         request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
         request.timeoutInterval = 120
 
@@ -118,7 +153,7 @@ enum ChatClient {
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
+        applyAuth(&request, apiKey: apiKey)
         request.timeoutInterval = 120
         do {
             request.httpBody = try JSONEncoder().encode(
