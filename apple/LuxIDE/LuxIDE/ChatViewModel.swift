@@ -94,6 +94,17 @@ final class ChatViewModel {
         status = ""
     }
 
+    /// Remove one turn. If it's the in-flight assistant reply, cancel streaming first.
+    func deleteTurn(id: UUID) {
+        if isStreaming, let last = turns.last, last.id == id, last.role == "assistant" {
+            cancel()
+        }
+        turns.removeAll { $0.id == id }
+        if turns.isEmpty {
+            status = ""
+        }
+    }
+
     func cancel() {
         streamTask?.cancel()
         streamTask = nil

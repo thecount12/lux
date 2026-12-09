@@ -99,7 +99,7 @@ Keep only what makes sense in a sandboxed Apple app environment:
 *Prioritized from real Ollama / work Bedrock use.*
 
 ### Chat UX
-- [ ] **Delete individual turns** (swipe / context menu) **and keep Clear** for wipe-all. Both stay.
+- [x] **Delete individual turns** (swipe / context menu / ✕) **and keep Clear** for wipe-all. Both stay.
 - [ ] **Resubmit / edit & resend** last user message — useful after model swaps; easy to get wrong (truncate history vs branch). Park until delete-turns feels good.
 - [ ] **Context setting** — max context / history budget for bigger models (e.g. trim older turns, optional `num_ctx` / `max_tokens` hints for Ollama vs provider caps). Default conservative on iPad.
 - [ ] **Selection-only attach** (not whole buffer) + clearer “attached” chip when toggle is on.
