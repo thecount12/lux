@@ -120,9 +120,16 @@ Keep only what makes sense in a sandboxed Apple app environment:
 
 ---
 
+### Remote edit (later)
+- [ ] **SSH / SFTP in LuxIDE** — browse + open/save over SSH (Keychain keys); macOS-first. iPad harder (no long-lived background SSH).
+- **Now:** use **sshfs** (or similar) to mount the remote tree → **Open Folder…** on the mount. Works with multi-language edit today.
+
+---
+
 ## Next Immediate Steps
 1. Bedrock path (Lambda URL first; STS access/secret/token optional).
 2. MCP after providers feel stable — powerful, but bigger surface area.
 3. Optional: selection-only attach; resubmit last message.
 4. Optional: run Python/JS via external shell on macOS only (out of scope for now — edit only).
+5. Remote edit via built-in SFTP — after providers/MCP; sshfs covers the gap for now.
 
