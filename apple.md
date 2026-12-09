@@ -90,11 +90,35 @@ Keep only what makes sense in a sandboxed Apple app environment:
 - [x] **Transport**: `POST {baseURL}/chat/completions` via `URLSession` with SSE streaming; non-stream fallback.
 - [x] **Context**: Optional “Attach current buffer” so the model can see the open `.lux` file.
 - [x] **No console merge**: Chat stays its own transcript; Console remains Run / LIVE server logs only.
+- [x] **Model list**: Settings → Refresh models (`GET /models`); blank API key OK for LAN Ollama.
+
+---
+
+## Phase 5: Chat polish & providers (roadmap)
+*Prioritized from real Ollama / work Bedrock use.*
+
+### Chat UX
+- [ ] **Delete individual turns** (swipe / context menu) — keep Clear for wipe-all. High value, small change.
+- [ ] **Resubmit / edit & resend** last user message — useful after model swaps; easy to get wrong (truncate history vs branch). Park until delete-turns feels good.
+- [ ] **Selection-only attach** (not whole buffer) + clearer “attached” chip when toggle is on.
+- [ ] **macOS side panel** optional; sheet stays default on iPad.
+
+### Providers
+- [ ] **OpenAI-compatible presets** — e.g. Ollama `http://host:11434/v1`, OpenAI, custom.
+- [ ] **Bedrock via Lambda Converse** — already fits today: point `baseURL` at the Lambda OpenAI-shaped (or add a thin Converse adapter). No key if Lambda is open to your VPC/LAN.
+- [ ] **Direct Bedrock (AWS keys in Keychain)** — access key / secret / region / model id; `Converse` / `ConverseStream` from the app. Skip Lambda for personal/dev; keep Lambda for work when IAM shouldn’t live on the tablet.
+- [ ] **Do not** put long-lived prod AWS keys on shared iPads without a clear threat model.
+
+### MCP (later)
+- [ ] **MCP client option** — connect LuxIDE Chat to MCP servers (tools/resources) so the model can call Lux/file/http helpers under user approval.
+- [ ] Start read-only (list resources / fetch docs); tool calls gated (approve each or allowlist).
+- [ ] Likely macOS-first (process/stdio MCP); iPad via remote MCP HTTP/SSE bridge.
 
 ---
 
 ## Next Immediate Steps
-1. Open **only** `apple/LuxIDE/LuxIDE.xcodeproj` → scheme **LuxIDE_iOS** / **_macOS**.
-2. Chat (⇧⌘K) → Settings → set base URL / model / API key → ask a question; optionally attach buffer.
-3. Later polish: selection-only attach, macOS side panel, provider presets.
+1. Merge **#119** when ready (chat sheet + model list + blank Ollama key).
+2. Small follow-on: **delete individual turns**.
+3. Then: Bedrock path (Lambda URL first; direct AWS keys optional).
+4. MCP after providers feel stable — powerful, but bigger surface area.
 
