@@ -98,21 +98,23 @@ Keep only what makes sense in a sandboxed Apple app environment:
 *Prioritized from real Ollama / work Bedrock use.*
 
 ### Chat UX
-- [ ] **Delete individual turns** (swipe / context menu) — keep Clear for wipe-all. High value, small change.
+- [ ] **Delete individual turns** (swipe / context menu) **and keep Clear** for wipe-all. Both stay.
 - [ ] **Resubmit / edit & resend** last user message — useful after model swaps; easy to get wrong (truncate history vs branch). Park until delete-turns feels good.
+- [ ] **Context setting** — max context / history budget for bigger models (e.g. trim older turns, optional `num_ctx` / `max_tokens` hints for Ollama vs provider caps). Default conservative on iPad.
 - [ ] **Selection-only attach** (not whole buffer) + clearer “attached” chip when toggle is on.
 - [ ] **macOS side panel** optional; sheet stays default on iPad.
 
 ### Providers
 - [ ] **OpenAI-compatible presets** — e.g. Ollama `http://host:11434/v1`, OpenAI, custom.
 - [ ] **Bedrock via Lambda Converse** — already fits today: point `baseURL` at the Lambda OpenAI-shaped (or add a thin Converse adapter). No key if Lambda is open to your VPC/LAN.
-- [ ] **Direct Bedrock (AWS keys in Keychain)** — access key / secret / region / model id; `Converse` / `ConverseStream` from the app. Skip Lambda for personal/dev; keep Lambda for work when IAM shouldn’t live on the tablet.
-- [ ] **Do not** put long-lived prod AWS keys on shared iPads without a clear threat model.
+- [ ] **Direct Bedrock (STS in Keychain)** — **access key + secret + session token** + region + model id; `Converse` / `ConverseStream`. Aimed at **QA temp creds that expire** (refresh/paste new STS). Not long-lived prod IAM on shared devices.
+- [ ] Lambda remains the “no keys on device” path for work; STS path is for QA/personal when you already have short-lived creds.
 
 ### MCP (later)
 - [ ] **MCP client option** — connect LuxIDE Chat to MCP servers (tools/resources) so the model can call Lux/file/http helpers under user approval.
 - [ ] Start read-only (list resources / fetch docs); tool calls gated (approve each or allowlist).
 - [ ] Likely macOS-first (process/stdio MCP); iPad via remote MCP HTTP/SSE bridge.
+- [ ] **vs Cursor**: LuxIDE MCP would be in-app for tablet/Mac Lux editing. Cursor already has its own MCP + models; they don’t share sessions. Same Ollama `/v1` URL can be used from both independently.
 
 ---
 
