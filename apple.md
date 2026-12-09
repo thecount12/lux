@@ -70,6 +70,7 @@ Keep only what makes sense in a sandboxed Apple app environment:
 - [x] **Syntax Highlighting**: `LuxHighlighter` colors keywords, strings, numbers, and `//` comments; compile-error lines get a red wash. Missing-`;` errors also print a console tip (`← missing semicolon?`).
 - [x] **Line numbers / Find / Export**: Gutter line numbers; ⌘F find bar; Export (macOS save panel) / Share (iOS).
 - [x] **macOS Open Project Folder**: Sidebar **Open Folder…** (⇧⌘O) points Lux at your posix repo — edit/run the same `examples/*.lux` / `tests/*.lux` files. **Documents** resets to the sandboxed folder.
+- [x] **Multi-language edit**: Sidebar also lists `.py` / `.js` / `.ts` / `.md` / etc. Light highlighting for Python & JS; console / Run / Format / Lint only for `.lux`.
 - [x] **iPad / visionOS Files picker**: Sidebar **Open Folder…** via `fileImporter` (Folders / iCloud Drive) with security-scoped bookmark restore; **Documents** resets sandbox root.
 - [x] **Live console while server runs**: After Run, HTTP `print` (e.g. middleware logger) keeps streaming into Console; **LIVE** badge while `Server` / `httpServe` is up. Prefer this over a separate debug screen to avoid clutter.
 
@@ -119,8 +120,8 @@ Keep only what makes sense in a sandboxed Apple app environment:
 ---
 
 ## Next Immediate Steps
-1. Merge **#119** when ready (chat sheet + model list + blank Ollama key).
-2. Small follow-on: **delete individual turns**.
-3. Then: Bedrock path (Lambda URL first; direct AWS keys optional).
-4. MCP after providers feel stable — powerful, but bigger surface area.
+1. Small follow-on: **delete individual chat turns** (Clear stays).
+2. Then: Bedrock path (Lambda URL first; STS access/secret/token optional).
+3. MCP after providers feel stable — powerful, but bigger surface area.
+4. Optional: run Python/JS via external shell on macOS only (out of scope for now — edit only).
 

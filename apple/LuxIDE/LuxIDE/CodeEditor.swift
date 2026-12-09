@@ -6,6 +6,7 @@ import AppKit
 struct CodeEditor: NSViewRepresentable {
     @Binding var text: String
     var errorLines: Set<Int>
+    var language: LuxHighlighter.Language = .lux
     @Binding var revealLine: Int?
     var onChange: () -> Void
 
@@ -59,7 +60,8 @@ struct CodeEditor: NSViewRepresentable {
         guard let tv = context.coordinator.textView else { return }
         if !context.coordinator.isEditing, tv.string != text {
             context.coordinator.applyHighlight(text: text, errorLines: errorLines)
-        } else if context.coordinator.lastErrorLines != errorLines {
+        } else if context.coordinator.lastErrorLines != errorLines
+                    || context.coordinator.lastLanguage != language {
             context.coordinator.applyHighlight(text: tv.string, errorLines: errorLines)
         }
         if let line = revealLine {
@@ -73,6 +75,7 @@ struct CodeEditor: NSViewRepresentable {
         weak var textView: NSTextView?
         var isEditing = false
         var lastErrorLines: Set<Int> = []
+        var lastLanguage: LuxHighlighter.Language = .lux
 
         init(_ parent: CodeEditor) { self.parent = parent }
 
@@ -96,8 +99,11 @@ struct CodeEditor: NSViewRepresentable {
         func applyHighlight(text: String, errorLines: Set<Int>) {
             guard let tv = textView, let storage = tv.textStorage else { return }
             lastErrorLines = errorLines
+            lastLanguage = parent.language
             let selected = tv.selectedRanges
-            storage.setAttributedString(LuxHighlighter.attributed(text, errorLines: errorLines, fontSize: 13))
+            storage.setAttributedString(
+                LuxHighlighter.attributed(text, language: parent.language, errorLines: errorLines, fontSize: 13)
+            )
             tv.selectedRanges = selected
         }
 
@@ -129,6 +135,7 @@ import UIKit
 struct CodeEditor: UIViewRepresentable {
     @Binding var text: String
     var errorLines: Set<Int>
+    var language: LuxHighlighter.Language = .lux
     @Binding var revealLine: Int?
     var onChange: () -> Void
 
@@ -164,7 +171,8 @@ struct CodeEditor: UIViewRepresentable {
         context.coordinator.parent = self
         if !context.coordinator.isEditing, tv.text != text {
             context.coordinator.applyHighlight(text: text, errorLines: errorLines)
-        } else if context.coordinator.lastErrorLines != errorLines {
+        } else if context.coordinator.lastErrorLines != errorLines
+                    || context.coordinator.lastLanguage != language {
             context.coordinator.applyHighlight(text: tv.text, errorLines: errorLines)
         }
         if let line = revealLine {
@@ -178,6 +186,7 @@ struct CodeEditor: UIViewRepresentable {
         weak var textView: UITextView?
         var isEditing = false
         var lastErrorLines: Set<Int> = []
+        var lastLanguage: LuxHighlighter.Language = .lux
 
         init(_ parent: CodeEditor) { self.parent = parent }
 
@@ -199,8 +208,14 @@ struct CodeEditor: UIViewRepresentable {
         func applyHighlight(text: String, errorLines: Set<Int>) {
             guard let tv = textView else { return }
             lastErrorLines = errorLines
+            lastLanguage = parent.language
             let selected = tv.selectedRange
-            tv.attributedText = LuxHighlighter.attributed(text, errorLines: errorLines, fontSize: 13)
+            tv.attributedText = LuxHighlighter.attributed(
+                text,
+                language: parent.language,
+                errorLines: errorLines,
+                fontSize: 13
+            )
             tv.selectedRange = selected
         }
 
