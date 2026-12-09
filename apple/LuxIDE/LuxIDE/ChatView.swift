@@ -57,21 +57,40 @@ struct ChatView: View {
 
     private var transcript: some View {
         ScrollViewReader { proxy in
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 12) {
-                    if chat.turns.isEmpty {
-                        Text("Ask about Lux, your script, or an OpenAI-compatible model. Console stays for Run / LIVE logs.")
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
-                            .padding(.top, 8)
-                    }
-                    ForEach(chat.turns) { turn in
-                        turnBubble(turn)
-                            .id(turn.id)
-                    }
+            List {
+                if chat.turns.isEmpty {
+                    Text("Ask about Lux, your script, or an OpenAI-compatible model. Console stays for Run / LIVE logs.\nSwipe or right‑click a message to delete it; Clear wipes all.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(Color.clear)
                 }
-                .padding(12)
+                ForEach(chat.turns) { turn in
+                    turnBubble(turn)
+                        .id(turn.id)
+                        .listRowInsets(EdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12))
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(Color.clear)
+                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                            Button(role: .destructive) {
+                                withAnimation {
+                                    chat.deleteTurn(id: turn.id)
+                                }
+                            } label: {
+                                Label("Delete", systemImage: "trash")
+                            }
+                        }
+                        .contextMenu {
+                            Button(role: .destructive) {
+                                chat.deleteTurn(id: turn.id)
+                            } label: {
+                                Label("Delete message", systemImage: "trash")
+                            }
+                        }
+                }
             }
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
             .onChange(of: chat.turns.last?.content) { _, _ in
                 if let id = chat.turns.last?.id {
                     withAnimation(.easeOut(duration: 0.15)) {
@@ -85,9 +104,21 @@ struct ChatView: View {
     @ViewBuilder
     private func turnBubble(_ turn: ChatTurn) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(label(for: turn.role))
-                .font(.caption2.weight(.semibold))
-                .foregroundStyle(roleColor(turn.role))
+            HStack {
+                Text(label(for: turn.role))
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(roleColor(turn.role))
+                Spacer()
+                Button {
+                    chat.deleteTurn(id: turn.id)
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .help("Delete message")
+            }
             Text(turn.content.isEmpty && chat.isStreaming && turn.role == "assistant"
                  ? "…"
                  : turn.content)
