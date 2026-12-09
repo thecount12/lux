@@ -13,6 +13,23 @@ struct ChatTurn: Identifiable, Equatable {
     }
 }
 
+/// Compact stats for the last outbound request (collapsed in the UI by default).
+struct ChatUsageReport: Equatable {
+    var charsSent: Int
+    var messageCount: Int
+    var trimmed: Bool
+    var tokens: ChatClient.TokenUsage?
+
+    var headline: String {
+        var s = "\(charsSent) chars · \(messageCount) msg"
+        if trimmed { s += " · trimmed" }
+        if let t = tokens?.summary, !t.isEmpty {
+            s += " · \(t)"
+        }
+        return s
+    }
+}
+
 @MainActor
 @Observable
 final class ChatViewModel {
@@ -25,6 +42,22 @@ final class ChatViewModel {
     var availableModels: [String] = []
     var isLoadingModels = false
     var modelsError: String = ""
+    /// Last request size / tokens — DisclosureGroup in ChatView stays collapsed.
+    var lastUsage: ChatUsageReport?
+    var showUsageDetails = false
+
+    /// Approximate history budget (characters) sent to the model. Older turns drop first.
+    var contextBudgetChars: Int {
+        didSet { UserDefaults.standard.set(contextBudgetChars, forKey: Self.budgetKey) }
+    }
+    /// Completion cap (`max_tokens`). 0 = omit (provider default).
+    var maxTokens: Int {
+        didSet { UserDefaults.standard.set(maxTokens, forKey: Self.maxTokensKey) }
+    }
+    /// Ollama `options.num_ctx`. 0 = omit.
+    var numCtx: Int {
+        didSet { UserDefaults.standard.set(numCtx, forKey: Self.numCtxKey) }
+    }
 
     var baseURL: String {
         didSet { UserDefaults.standard.set(baseURL, forKey: Self.baseURLKey) }
@@ -43,13 +76,32 @@ final class ChatViewModel {
     private var streamTask: Task<Void, Never>?
     private static let baseURLKey = "lux.chat.baseURL"
     private static let modelKey = "lux.chat.model"
+    private static let budgetKey = "lux.chat.contextBudgetChars"
+    private static let maxTokensKey = "lux.chat.maxTokens"
+    private static let numCtxKey = "lux.chat.numCtx"
     private static let defaultBaseURL = "https://api.openai.com/v1"
     private static let defaultModel = "gpt-4o-mini"
+    #if os(iOS) || os(visionOS)
+    private static let defaultBudget = 24_000
+    #else
+    private static let defaultBudget = 48_000
+    #endif
 
     init() {
         baseURL = UserDefaults.standard.string(forKey: Self.baseURLKey) ?? Self.defaultBaseURL
         model = UserDefaults.standard.string(forKey: Self.modelKey) ?? Self.defaultModel
         apiKey = ChatKeychain.loadAPIKey()
+        let storedBudget = UserDefaults.standard.object(forKey: Self.budgetKey) as? Int
+        contextBudgetChars = storedBudget ?? Self.defaultBudget
+        maxTokens = UserDefaults.standard.object(forKey: Self.maxTokensKey) as? Int ?? 0
+        numCtx = UserDefaults.standard.object(forKey: Self.numCtxKey) as? Int ?? 0
+    }
+
+    var contextBudgetLabel: String {
+        if contextBudgetChars >= 1000 {
+            return String(format: "%.0fk chars", Double(contextBudgetChars) / 1000.0)
+        }
+        return "\(contextBudgetChars) chars"
     }
 
     /// Cloud providers need a key; LAN Ollama does not.
@@ -92,6 +144,7 @@ final class ChatViewModel {
         cancel()
         turns = []
         status = ""
+        lastUsage = nil
     }
 
     /// Remove one turn. If it's the in-flight assistant reply, cancel streaming first.
@@ -126,17 +179,32 @@ final class ChatViewModel {
         let assistantID = UUID()
         turns.append(ChatTurn(id: assistantID, role: "assistant", content: ""))
         isStreaming = true
-        status = "Thinking…"
 
-        let outbound: [ChatClient.Message] = turns.compactMap { turn in
+        let fullOutbound: [ChatClient.Message] = turns.compactMap { turn in
             if turn.id == assistantID { return nil }
             if turn.role == "error" { return nil }
             return ChatClient.Message(role: turn.role, content: turn.content)
         }
+        let trimmed = ChatClient.trimMessages(fullOutbound, budgetChars: contextBudgetChars)
+        let outbound = trimmed.messages
+        let charsSent = outbound.reduce(0) { $0 + $1.content.count }
+        lastUsage = ChatUsageReport(
+            charsSent: charsSent,
+            messageCount: outbound.count,
+            trimmed: trimmed.trimmed,
+            tokens: nil
+        )
+        status = trimmed.trimmed
+            ? "Thinking… (trimmed older messages)"
+            : "Thinking…"
 
         let base = baseURL
         let key = apiKey
         let modelName = model
+        let generation = ChatClient.GenerationOptions(
+            maxTokens: maxTokens > 0 ? maxTokens : nil,
+            numCtx: numCtx > 0 ? numCtx : nil
+        )
 
         streamTask = Task { [weak self] in
             let events = AsyncStream<ChatClient.StreamEvent> { continuation in
@@ -145,13 +213,14 @@ final class ChatViewModel {
                         baseURL: base,
                         apiKey: key,
                         model: modelName,
-                        messages: outbound
+                        messages: outbound,
+                        generation: generation
                     ) { event in
                         continuation.yield(event)
                         switch event {
                         case .finished, .failed:
                             continuation.finish()
-                        case .delta:
+                        case .delta, .usage:
                             break
                         }
                     }
@@ -171,6 +240,12 @@ final class ChatViewModel {
                 turns[idx].content += text
             }
             status = "Streaming…"
+        case .usage(let tokens):
+            if lastUsage != nil {
+                lastUsage?.tokens = tokens
+            } else {
+                lastUsage = ChatUsageReport(charsSent: 0, messageCount: 0, trimmed: false, tokens: tokens)
+            }
         case .finished:
             isStreaming = false
             streamTask = nil

@@ -101,7 +101,8 @@ Keep only what makes sense in a sandboxed Apple app environment:
 ### Chat UX
 - [x] **Delete individual turns** (swipe / context menu / ✕) **and keep Clear** for wipe-all. Both stay.
 - [ ] **Resubmit / edit & resend** last user message — useful after model swaps; easy to get wrong (truncate history vs branch). Park until delete-turns feels good.
-- [ ] **Context setting** — max context / history budget for bigger models (e.g. trim older turns, optional `num_ctx` / `max_tokens` hints for Ollama vs provider caps). Default conservative on iPad.
+- [x] **Context setting** — history budget (trim older turns), optional `max_tokens` + Ollama `num_ctx`. Defaults ~24k chars iPad / ~48k macOS.
+- [x] **Usage (compact)** — collapsed disclosure under composer: chars sent + provider tokens when returned (`stream_options.include_usage`).
 - [ ] **Selection-only attach** (not whole buffer) + clearer “attached” chip when toggle is on.
 - [ ] **macOS side panel** optional; sheet stays default on iPad.
 
@@ -120,8 +121,8 @@ Keep only what makes sense in a sandboxed Apple app environment:
 ---
 
 ## Next Immediate Steps
-1. Small follow-on: **delete individual chat turns** (Clear stays).
-2. Then: Bedrock path (Lambda URL first; STS access/secret/token optional).
-3. MCP after providers feel stable — powerful, but bigger surface area.
+1. Bedrock path (Lambda URL first; STS access/secret/token optional).
+2. MCP after providers feel stable — powerful, but bigger surface area.
+3. Optional: selection-only attach; resubmit last message.
 4. Optional: run Python/JS via external shell on macOS only (out of scope for now — edit only).
 
