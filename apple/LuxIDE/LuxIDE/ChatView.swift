@@ -252,6 +252,51 @@ struct ChatSettingsView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
+                Section("Context") {
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Text("History budget")
+                            Spacer()
+                            Text(chat.contextBudgetLabel)
+                                .foregroundStyle(.secondary)
+                                .monospacedDigit()
+                        }
+                        Slider(
+                            value: Binding(
+                                get: { Double(chat.contextBudgetChars) },
+                                set: { chat.contextBudgetChars = Int($0) }
+                            ),
+                            in: 4_000...128_000,
+                            step: 2_000
+                        )
+                        Text("Older messages drop first when the thread exceeds this size. Defaults are lower on iPad.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    HStack {
+                        Text("Max tokens")
+                        Spacer()
+                        TextField("0 = default", value: $chat.maxTokens, format: .number)
+                            .multilineTextAlignment(.trailing)
+                            .frame(width: 100)
+                            #if os(iOS) || os(visionOS)
+                            .keyboardType(.numberPad)
+                            #endif
+                    }
+                    HStack {
+                        Text("num_ctx (Ollama)")
+                        Spacer()
+                        TextField("0 = omit", value: $chat.numCtx, format: .number)
+                            .multilineTextAlignment(.trailing)
+                            .frame(width: 100)
+                            #if os(iOS) || os(visionOS)
+                            .keyboardType(.numberPad)
+                            #endif
+                    }
+                    Text("For big local models, set num_ctx (e.g. 8192 / 32768) to match how you run Ollama.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
             .navigationTitle("Chat settings")
             #if os(iOS) || os(visionOS)
@@ -269,7 +314,7 @@ struct ChatSettingsView: View {
             }
         }
         #if os(macOS)
-        .frame(minWidth: 420, minHeight: 320)
+        .frame(minWidth: 440, minHeight: 420)
         #endif
     }
 }

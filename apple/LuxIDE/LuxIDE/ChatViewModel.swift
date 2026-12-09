@@ -26,6 +26,19 @@ final class ChatViewModel {
     var isLoadingModels = false
     var modelsError: String = ""
 
+    /// Approximate history budget (characters) sent to the model. Older turns drop first.
+    var contextBudgetChars: Int {
+        didSet { UserDefaults.standard.set(contextBudgetChars, forKey: Self.budgetKey) }
+    }
+    /// Completion cap (`max_tokens`). 0 = omit (provider default).
+    var maxTokens: Int {
+        didSet { UserDefaults.standard.set(maxTokens, forKey: Self.maxTokensKey) }
+    }
+    /// Ollama `options.num_ctx`. 0 = omit.
+    var numCtx: Int {
+        didSet { UserDefaults.standard.set(numCtx, forKey: Self.numCtxKey) }
+    }
+
     var baseURL: String {
         didSet { UserDefaults.standard.set(baseURL, forKey: Self.baseURLKey) }
     }
@@ -43,13 +56,32 @@ final class ChatViewModel {
     private var streamTask: Task<Void, Never>?
     private static let baseURLKey = "lux.chat.baseURL"
     private static let modelKey = "lux.chat.model"
+    private static let budgetKey = "lux.chat.contextBudgetChars"
+    private static let maxTokensKey = "lux.chat.maxTokens"
+    private static let numCtxKey = "lux.chat.numCtx"
     private static let defaultBaseURL = "https://api.openai.com/v1"
     private static let defaultModel = "gpt-4o-mini"
+    #if os(iOS) || os(visionOS)
+    private static let defaultBudget = 24_000
+    #else
+    private static let defaultBudget = 48_000
+    #endif
 
     init() {
         baseURL = UserDefaults.standard.string(forKey: Self.baseURLKey) ?? Self.defaultBaseURL
         model = UserDefaults.standard.string(forKey: Self.modelKey) ?? Self.defaultModel
         apiKey = ChatKeychain.loadAPIKey()
+        let storedBudget = UserDefaults.standard.object(forKey: Self.budgetKey) as? Int
+        contextBudgetChars = storedBudget ?? Self.defaultBudget
+        maxTokens = UserDefaults.standard.object(forKey: Self.maxTokensKey) as? Int ?? 0
+        numCtx = UserDefaults.standard.object(forKey: Self.numCtxKey) as? Int ?? 0
+    }
+
+    var contextBudgetLabel: String {
+        if contextBudgetChars >= 1000 {
+            return String(format: "%.0fk chars", Double(contextBudgetChars) / 1000.0)
+        }
+        return "\(contextBudgetChars) chars"
     }
 
     /// Cloud providers need a key; LAN Ollama does not.
@@ -126,17 +158,25 @@ final class ChatViewModel {
         let assistantID = UUID()
         turns.append(ChatTurn(id: assistantID, role: "assistant", content: ""))
         isStreaming = true
-        status = "Thinking…"
 
-        let outbound: [ChatClient.Message] = turns.compactMap { turn in
+        let fullOutbound: [ChatClient.Message] = turns.compactMap { turn in
             if turn.id == assistantID { return nil }
             if turn.role == "error" { return nil }
             return ChatClient.Message(role: turn.role, content: turn.content)
         }
+        let trimmed = ChatClient.trimMessages(fullOutbound, budgetChars: contextBudgetChars)
+        status = trimmed.trimmed
+            ? "Thinking… (trimmed older messages)"
+            : "Thinking…"
 
         let base = baseURL
         let key = apiKey
         let modelName = model
+        let generation = ChatClient.GenerationOptions(
+            maxTokens: maxTokens > 0 ? maxTokens : nil,
+            numCtx: numCtx > 0 ? numCtx : nil
+        )
+        let outbound = trimmed.messages
 
         streamTask = Task { [weak self] in
             let events = AsyncStream<ChatClient.StreamEvent> { continuation in
@@ -145,7 +185,8 @@ final class ChatViewModel {
                         baseURL: base,
                         apiKey: key,
                         model: modelName,
-                        messages: outbound
+                        messages: outbound,
+                        generation: generation
                     ) { event in
                         continuation.yield(event)
                         switch event {

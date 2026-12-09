@@ -7,16 +7,68 @@ enum ChatClient {
         var content: String
     }
 
-    struct RequestBody: Codable {
+    struct GenerationOptions: Sendable {
+        /// Cap on completion tokens (OpenAI-compatible). Nil = provider default.
+        var maxTokens: Int?
+        /// Ollama-style context window (`options.num_ctx`). Nil = omit.
+        var numCtx: Int?
+    }
+
+    struct RequestBody: Encodable {
         var model: String
         var messages: [Message]
         var stream: Bool
+        var max_tokens: Int?
+        var options: OllamaOptions?
+
+        struct OllamaOptions: Encodable {
+            var num_ctx: Int?
+        }
+
+        init(model: String, messages: [Message], stream: Bool, generation: GenerationOptions = .init()) {
+            self.model = model
+            self.messages = messages
+            self.stream = stream
+            self.max_tokens = generation.maxTokens.flatMap { $0 > 0 ? $0 : nil }
+            if let n = generation.numCtx, n > 0 {
+                self.options = OllamaOptions(num_ctx: n)
+            } else {
+                self.options = nil
+            }
+        }
     }
 
     enum StreamEvent: Sendable {
         case delta(String)
         case finished
         case failed(String)
+    }
+
+    /// Keep newest messages under an approximate character budget (history trim).
+    static func trimMessages(_ messages: [Message], budgetChars: Int) -> (messages: [Message], trimmed: Bool) {
+        guard budgetChars > 0 else { return (messages, false) }
+        var total = 0
+        var kept: [Message] = []
+        for msg in messages.reversed() {
+            let cost = msg.content.count + 16
+            if !kept.isEmpty, total + cost > budgetChars {
+                break
+            }
+            // Always keep at least the latest message; truncate if it alone exceeds budget.
+            if kept.isEmpty, cost > budgetChars {
+                let prefix = String(msg.content.prefix(max(256, budgetChars - 80)))
+                kept.append(Message(
+                    role: msg.role,
+                    content: prefix + "\n\n…[truncated to fit context budget]"
+                ))
+                total = budgetChars
+                break
+            }
+            kept.append(msg)
+            total += cost
+        }
+        kept.reverse()
+        return (kept, kept.count < messages.count)
     }
 
     /// `GET {baseURL}/models` — OpenAI-compatible (Ollama `/v1/models` works).
@@ -65,6 +117,7 @@ enum ChatClient {
         apiKey: String,
         model: String,
         messages: [Message],
+        generation: GenerationOptions = .init(),
         onEvent: @escaping @Sendable (StreamEvent) -> Void
     ) async {
         let root = baseURL.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
@@ -80,7 +133,7 @@ enum ChatClient {
         request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
         request.timeoutInterval = 120
 
-        let body = RequestBody(model: model, messages: messages, stream: true)
+        let body = RequestBody(model: model, messages: messages, stream: true, generation: generation)
         do {
             request.httpBody = try JSONEncoder().encode(body)
         } catch {
@@ -126,6 +179,7 @@ enum ChatClient {
                     apiKey: apiKey,
                     model: model,
                     messages: messages,
+                    generation: generation,
                     onEvent: onEvent
                 )
                 return
@@ -143,6 +197,7 @@ enum ChatClient {
         apiKey: String,
         model: String,
         messages: [Message],
+        generation: GenerationOptions = .init(),
         onEvent: @escaping @Sendable (StreamEvent) -> Void
     ) async {
         let root = baseURL.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
@@ -157,7 +212,7 @@ enum ChatClient {
         request.timeoutInterval = 120
         do {
             request.httpBody = try JSONEncoder().encode(
-                RequestBody(model: model, messages: messages, stream: false)
+                RequestBody(model: model, messages: messages, stream: false, generation: generation)
             )
             let (data, response) = try await URLSession.shared.data(for: request)
             if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
