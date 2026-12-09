@@ -83,19 +83,18 @@ Keep only what makes sense in a sandboxed Apple app environment:
 ---
 
 ## Phase 4: Chat surface (OpenAI-compatible)
-*Separate sheet/tab — not stuffed into Console.*
+*Separate sheet — not stuffed into Console.*
 
-- [ ] **Chat sheet**: Toolbar entry opens a third surface (sheet on iPad/phone; optional side panel on macOS).
-- [ ] **Settings**: `baseURL` (default `https://api.openai.com/v1`), API key (Keychain), model name.
-- [ ] **Transport**: `POST {baseURL}/chat/completions` via existing `httpRequest` / `URLSession`; stream tokens into the chat pane when the provider supports SSE.
-- [ ] **Context**: Optional “attach current buffer” / selection so the model can discuss the open `.lux` file.
-- [ ] **No console merge**: Chat stays its own transcript; Console remains Run / LIVE server logs only.
+- [x] **Chat sheet**: Toolbar bubble (⇧⌘K) / Lux → Chat… opens a sheet on all platforms.
+- [x] **Settings**: `baseURL` (default `https://api.openai.com/v1`), API key (Keychain), model name.
+- [x] **Transport**: `POST {baseURL}/chat/completions` via `URLSession` with SSE streaming; non-stream fallback.
+- [x] **Context**: Optional “Attach current buffer” so the model can see the open `.lux` file.
+- [x] **No console merge**: Chat stays its own transcript; Console remains Run / LIVE server logs only.
 
 ---
 
 ## Next Immediate Steps
-1. Review / merge PR **#118** (`routes-parity`: Server, middleware, live console, Files picker, vhost).
-2. On device: LuxIDE_iOS → **Open Folder…** (Files) + Run a `server.use(logger)` script → confirm LIVE console lines.
-3. **Chat sheet** (Phase 4) — OpenAI-compatible, separate from Console.
-4. Open **only** `apple/LuxIDE/LuxIDE.xcodeproj` (schemes `LuxIDE_iOS` / `_macOS` / `_visionOS`).
+1. Open **only** `apple/LuxIDE/LuxIDE.xcodeproj` → scheme **LuxIDE_iOS** / **_macOS**.
+2. Chat (⇧⌘K) → Settings → set base URL / model / API key → ask a question; optionally attach buffer.
+3. Later polish: selection-only attach, macOS side panel, provider presets.
 
