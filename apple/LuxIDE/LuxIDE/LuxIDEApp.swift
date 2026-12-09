@@ -26,6 +26,10 @@ struct LuxIDEApp: App {
                     NotificationCenter.default.post(name: .luxFind, object: nil)
                 }
                 .keyboardShortcut("f", modifiers: .command)
+                Button("Chat…") {
+                    NotificationCenter.default.post(name: .luxChat, object: nil)
+                }
+                .keyboardShortcut("k", modifiers: [.command, .shift])
             }
         }
     }
@@ -35,4 +39,5 @@ extension Notification.Name {
     static let luxRun = Notification.Name("lux.run")
     static let luxOpenProject = Notification.Name("lux.openProject")
     static let luxFind = Notification.Name("lux.find")
+    static let luxChat = Notification.Name("lux.chat")
 }

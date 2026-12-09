@@ -8,12 +8,14 @@ import UIKit
 
 struct ContentView: View {
     @State private var model = IDEViewModel()
+    @State private var chat = ChatViewModel()
     @State private var consoleRatio: CGFloat = 0.32
     @State private var showingNewFile = false
     @State private var newFileName = "script.lux"
     @State private var showFind = false
     @State private var revealLine: Int? = nil
     @State private var showingFolderPicker = false
+    @State private var showingChat = false
 
     var body: some View {
         NavigationSplitView {
@@ -30,6 +32,13 @@ struct ContentView: View {
                 #endif
                 .toolbar {
                     ToolbarItemGroup(placement: .primaryAction) {
+                        Button {
+                            openChat()
+                        } label: {
+                            Image(systemName: "bubble.left.and.bubble.right")
+                        }
+                        .keyboardShortcut("k", modifiers: [.command, .shift])
+                        .help("Chat (OpenAI-compatible)")
                         Button("Format") { model.formatSource() }
                             .keyboardShortcut("i", modifiers: [.command, .shift])
                         Button("Lint") { model.lintSource() }
@@ -72,6 +81,15 @@ struct ContentView: View {
         .onReceive(NotificationCenter.default.publisher(for: .luxFind)) { _ in
             showFind = true
         }
+        .onReceive(NotificationCenter.default.publisher(for: .luxChat)) { _ in
+            openChat()
+        }
+        .sheet(isPresented: $showingChat) {
+            ChatView(chat: chat)
+                #if os(macOS)
+                .frame(minWidth: 520, minHeight: 480)
+                #endif
+        }
         .onChange(of: model.wantsFolderPicker) { _, wants in
             if wants {
                 showingFolderPicker = true
@@ -100,6 +118,12 @@ struct ContentView: View {
             }
             Button("Cancel", role: .cancel) {}
         }
+    }
+
+    private func openChat() {
+        chat.bufferName = model.selectedFile ?? ""
+        chat.bufferSource = model.source
+        showingChat = true
     }
 
     private var fileSidebar: some View {

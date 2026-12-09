@@ -7,20 +7,32 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		025662D22C411D2337BD217A /* ChatClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 813B91CBF4D7BA2061CDD30E /* ChatClient.swift */; };
 		2367467D4092D4A58B687FA9 /* LuxIDEApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 22477DDCBAD179C7C6EBEED5 /* LuxIDEApp.swift */; };
+		26E16F2C4C1D3AADE43E3CB0 /* ChatKeychain.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7A498BF96F975CCB03469E5 /* ChatKeychain.swift */; };
 		2C73A37817E45544A9C0B962 /* LuxIDEApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 22477DDCBAD179C7C6EBEED5 /* LuxIDEApp.swift */; };
 		2D5652388C83B25E7DBAFDB4 /* IDEViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F1D781ED5CB7ADBF1070D8C /* IDEViewModel.swift */; };
 		2EDBE17422E7239218DF2C17 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 48C9660F152D7E9A2952B6CA /* ContentView.swift */; };
 		30A4E55B4CF196CF3E9C27E0 /* LuxCore in Frameworks */ = {isa = PBXBuildFile; productRef = 7970CF09E49965B9C6939BEC /* LuxCore */; };
 		31F707804B809B1F80FD6766 /* CodeEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4854913E66A665D06E0945E /* CodeEditor.swift */; };
 		392AE137E56DDB1392FB465A /* CodeEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4854913E66A665D06E0945E /* CodeEditor.swift */; };
+		419488A28699DAD2702CE52B /* ChatClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 813B91CBF4D7BA2061CDD30E /* ChatClient.swift */; };
 		4614E75625C5440646E0220A /* IDEViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F1D781ED5CB7ADBF1070D8C /* IDEViewModel.swift */; };
+		55C29A62F2CB7183D8C3BB64 /* ChatViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B6FDADA817857C7B6D5E522B /* ChatViewModel.swift */; };
+		58E8681F8AB77DB3E7F1F97D /* ChatView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D5A74CF5B20DB48EDC10995 /* ChatView.swift */; };
 		5DD6B926AF3451A228460E1D /* LuxHighlighter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33C96752E0D8A2736AB9F2EE /* LuxHighlighter.swift */; };
+		7A1827A6940789AA3C4F30C1 /* ChatViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B6FDADA817857C7B6D5E522B /* ChatViewModel.swift */; };
+		8A9789CFD983B4460FF90969 /* ChatKeychain.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7A498BF96F975CCB03469E5 /* ChatKeychain.swift */; };
 		924186602441271880AEA053 /* LuxCore in Frameworks */ = {isa = PBXBuildFile; productRef = CD498172529589FBE61A9D89 /* LuxCore */; };
 		92FECABB46B4F061160F7435 /* IDEViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F1D781ED5CB7ADBF1070D8C /* IDEViewModel.swift */; };
 		95EEB513DE1D62CCAF20BE77 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 48C9660F152D7E9A2952B6CA /* ContentView.swift */; };
+		97DBDB381693CBFE04639FEB /* ChatClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 813B91CBF4D7BA2061CDD30E /* ChatClient.swift */; };
 		985453559EC129F335E961C9 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 48C9660F152D7E9A2952B6CA /* ContentView.swift */; };
+		AC76479C3EDD3AD4FF265D73 /* ChatView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D5A74CF5B20DB48EDC10995 /* ChatView.swift */; };
+		BD307D136D86C7121CB93CC9 /* ChatViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B6FDADA817857C7B6D5E522B /* ChatViewModel.swift */; };
+		C0F6EF273DECC11268680A13 /* ChatKeychain.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7A498BF96F975CCB03469E5 /* ChatKeychain.swift */; };
 		C2394BA7D7B2E337B5199DCF /* CodeEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4854913E66A665D06E0945E /* CodeEditor.swift */; };
+		C2CF6D680AB9B5CB870CABF9 /* ChatView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D5A74CF5B20DB48EDC10995 /* ChatView.swift */; };
 		D2C1E3ACA3E5F282FF57CF32 /* LuxHighlighter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33C96752E0D8A2736AB9F2EE /* LuxHighlighter.swift */; };
 		D565ECE5D05A9A055F31CC79 /* LuxIDEApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 22477DDCBAD179C7C6EBEED5 /* LuxIDEApp.swift */; };
 		E4CBEB6E19A655B2ACE9DE1B /* LuxHighlighter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33C96752E0D8A2736AB9F2EE /* LuxHighlighter.swift */; };
@@ -28,15 +40,19 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		1D5A74CF5B20DB48EDC10995 /* ChatView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatView.swift; sourceTree = "<group>"; };
 		22477DDCBAD179C7C6EBEED5 /* LuxIDEApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LuxIDEApp.swift; sourceTree = "<group>"; };
 		33C96752E0D8A2736AB9F2EE /* LuxHighlighter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LuxHighlighter.swift; sourceTree = "<group>"; };
 		48C9660F152D7E9A2952B6CA /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		4F1D781ED5CB7ADBF1070D8C /* IDEViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IDEViewModel.swift; sourceTree = "<group>"; };
 		7289B381AC35B315513CA2D7 /* LuxCore */ = {isa = PBXFileReference; lastKnownFileType = folder; name = LuxCore; path = ../LuxCore; sourceTree = SOURCE_ROOT; };
+		813B91CBF4D7BA2061CDD30E /* ChatClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatClient.swift; sourceTree = "<group>"; };
 		A4854913E66A665D06E0945E /* CodeEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodeEditor.swift; sourceTree = "<group>"; };
+		B6FDADA817857C7B6D5E522B /* ChatViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatViewModel.swift; sourceTree = "<group>"; };
 		B8A447569907649884AF18E1 /* LuxIDE.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = LuxIDE.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		B90AA10104271A1247801450 /* LuxIDE.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = LuxIDE.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		C77C88F80B62F91D461A0EA1 /* LuxIDE.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = LuxIDE.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		F7A498BF96F975CCB03469E5 /* ChatKeychain.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatKeychain.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -78,6 +94,10 @@
 		24842A70B27C696397738BC3 /* LuxIDE */ = {
 			isa = PBXGroup;
 			children = (
+				813B91CBF4D7BA2061CDD30E /* ChatClient.swift */,
+				F7A498BF96F975CCB03469E5 /* ChatKeychain.swift */,
+				1D5A74CF5B20DB48EDC10995 /* ChatView.swift */,
+				B6FDADA817857C7B6D5E522B /* ChatViewModel.swift */,
 				A4854913E66A665D06E0945E /* CodeEditor.swift */,
 				48C9660F152D7E9A2952B6CA /* ContentView.swift */,
 				4F1D781ED5CB7ADBF1070D8C /* IDEViewModel.swift */,
@@ -206,6 +226,10 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				025662D22C411D2337BD217A /* ChatClient.swift in Sources */,
+				C0F6EF273DECC11268680A13 /* ChatKeychain.swift in Sources */,
+				AC76479C3EDD3AD4FF265D73 /* ChatView.swift in Sources */,
+				55C29A62F2CB7183D8C3BB64 /* ChatViewModel.swift in Sources */,
 				31F707804B809B1F80FD6766 /* CodeEditor.swift in Sources */,
 				985453559EC129F335E961C9 /* ContentView.swift in Sources */,
 				2D5652388C83B25E7DBAFDB4 /* IDEViewModel.swift in Sources */,
@@ -218,6 +242,10 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				419488A28699DAD2702CE52B /* ChatClient.swift in Sources */,
+				8A9789CFD983B4460FF90969 /* ChatKeychain.swift in Sources */,
+				C2CF6D680AB9B5CB870CABF9 /* ChatView.swift in Sources */,
+				7A1827A6940789AA3C4F30C1 /* ChatViewModel.swift in Sources */,
 				392AE137E56DDB1392FB465A /* CodeEditor.swift in Sources */,
 				2EDBE17422E7239218DF2C17 /* ContentView.swift in Sources */,
 				92FECABB46B4F061160F7435 /* IDEViewModel.swift in Sources */,
@@ -230,6 +258,10 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				97DBDB381693CBFE04639FEB /* ChatClient.swift in Sources */,
+				26E16F2C4C1D3AADE43E3CB0 /* ChatKeychain.swift in Sources */,
+				58E8681F8AB77DB3E7F1F97D /* ChatView.swift in Sources */,
+				BD307D136D86C7121CB93CC9 /* ChatViewModel.swift in Sources */,
 				C2394BA7D7B2E337B5199DCF /* CodeEditor.swift in Sources */,
 				95EEB513DE1D62CCAF20BE77 /* ContentView.swift in Sources */,
 				4614E75625C5440646E0220A /* IDEViewModel.swift in Sources */,

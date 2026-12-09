@@ -83,19 +83,44 @@ Keep only what makes sense in a sandboxed Apple app environment:
 ---
 
 ## Phase 4: Chat surface (OpenAI-compatible)
-*Separate sheet/tab — not stuffed into Console.*
+*Separate sheet — not stuffed into Console.*
 
-- [ ] **Chat sheet**: Toolbar entry opens a third surface (sheet on iPad/phone; optional side panel on macOS).
-- [ ] **Settings**: `baseURL` (default `https://api.openai.com/v1`), API key (Keychain), model name.
-- [ ] **Transport**: `POST {baseURL}/chat/completions` via existing `httpRequest` / `URLSession`; stream tokens into the chat pane when the provider supports SSE.
-- [ ] **Context**: Optional “attach current buffer” / selection so the model can discuss the open `.lux` file.
-- [ ] **No console merge**: Chat stays its own transcript; Console remains Run / LIVE server logs only.
+- [x] **Chat sheet**: Toolbar bubble (⇧⌘K) / Lux → Chat… opens a sheet on all platforms.
+- [x] **Settings**: `baseURL` (default `https://api.openai.com/v1`), API key (Keychain), model name.
+- [x] **Transport**: `POST {baseURL}/chat/completions` via `URLSession` with SSE streaming; non-stream fallback.
+- [x] **Context**: Optional “Attach current buffer” so the model can see the open `.lux` file.
+- [x] **No console merge**: Chat stays its own transcript; Console remains Run / LIVE server logs only.
+- [x] **Model list**: Settings → Refresh models (`GET /models`); blank API key OK for LAN Ollama.
+
+---
+
+## Phase 5: Chat polish & providers (roadmap)
+*Prioritized from real Ollama / work Bedrock use.*
+
+### Chat UX
+- [ ] **Delete individual turns** (swipe / context menu) **and keep Clear** for wipe-all. Both stay.
+- [ ] **Resubmit / edit & resend** last user message — useful after model swaps; easy to get wrong (truncate history vs branch). Park until delete-turns feels good.
+- [ ] **Context setting** — max context / history budget for bigger models (e.g. trim older turns, optional `num_ctx` / `max_tokens` hints for Ollama vs provider caps). Default conservative on iPad.
+- [ ] **Selection-only attach** (not whole buffer) + clearer “attached” chip when toggle is on.
+- [ ] **macOS side panel** optional; sheet stays default on iPad.
+
+### Providers
+- [ ] **OpenAI-compatible presets** — e.g. Ollama `http://host:11434/v1`, OpenAI, custom.
+- [ ] **Bedrock via Lambda Converse** — already fits today: point `baseURL` at the Lambda OpenAI-shaped (or add a thin Converse adapter). No key if Lambda is open to your VPC/LAN.
+- [ ] **Direct Bedrock (STS in Keychain)** — **access key + secret + session token** + region + model id; `Converse` / `ConverseStream`. Aimed at **QA temp creds that expire** (refresh/paste new STS). Not long-lived prod IAM on shared devices.
+- [ ] Lambda remains the “no keys on device” path for work; STS path is for QA/personal when you already have short-lived creds.
+
+### MCP (later)
+- [ ] **MCP client option** — connect LuxIDE Chat to MCP servers (tools/resources) so the model can call Lux/file/http helpers under user approval.
+- [ ] Start read-only (list resources / fetch docs); tool calls gated (approve each or allowlist).
+- [ ] Likely macOS-first (process/stdio MCP); iPad via remote MCP HTTP/SSE bridge.
+- [ ] **vs Cursor**: LuxIDE MCP would be in-app for tablet/Mac Lux editing. Cursor already has its own MCP + models; they don’t share sessions. Same Ollama `/v1` URL can be used from both independently.
 
 ---
 
 ## Next Immediate Steps
-1. Review / merge PR **#118** (`routes-parity`: Server, middleware, live console, Files picker, vhost).
-2. On device: LuxIDE_iOS → **Open Folder…** (Files) + Run a `server.use(logger)` script → confirm LIVE console lines.
-3. **Chat sheet** (Phase 4) — OpenAI-compatible, separate from Console.
-4. Open **only** `apple/LuxIDE/LuxIDE.xcodeproj` (schemes `LuxIDE_iOS` / `_macOS` / `_visionOS`).
+1. Merge **#119** when ready (chat sheet + model list + blank Ollama key).
+2. Small follow-on: **delete individual turns**.
+3. Then: Bedrock path (Lambda URL first; direct AWS keys optional).
+4. MCP after providers feel stable — powerful, but bigger surface area.
 
