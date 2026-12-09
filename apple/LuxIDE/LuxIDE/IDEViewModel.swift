@@ -136,7 +136,7 @@ final class IDEViewModel {
         if let first = files.first {
             openFile(first)
         }
-        status = "Opened project \(projectLabel) (\(files.count) .lux files)"
+        status = "Opened project \(projectLabel) (\(files.count) files)"
     }
 
     func openProjectFolder() {
@@ -187,29 +187,60 @@ final class IDEViewModel {
         status = "Using Documents"
     }
 
-    func refreshFiles() {
-        files = collectLuxFiles(under: projectRoot)
+    /// Text/code extensions shown in the sidebar (edit anywhere; Run only for `.lux`).
+    static let editableExtensions: Set<String> = [
+        "lux", "py", "pyw", "js", "mjs", "cjs", "ts", "tsx", "jsx",
+        "json", "md", "txt", "html", "htm", "css", "swift", "sh",
+        "yml", "yaml", "toml", "c", "h", "hpp", "cpp", "rs", "go",
+    ]
+
+    private static let skipPathParts: Set<String> = [
+        "node_modules", "__pycache__", ".git", ".build", "dist", "build",
+        "vendor", "DerivedData", ".venv", "venv", ".tox", ".mypy_cache",
+        "Pods", "Carthage",
+    ]
+
+    var isLuxFile: Bool {
+        guard let name = selectedFile else { return true }
+        return URL(fileURLWithPath: name).pathExtension.lowercased() == "lux"
     }
 
-    private func collectLuxFiles(under root: URL) -> [String] {
+    var editorLanguage: LuxHighlighter.Language {
+        LuxHighlighter.Language.forFile(selectedFile ?? "editor.lux")
+    }
+
+    func refreshFiles() {
+        files = collectEditableFiles(under: projectRoot)
+    }
+
+    private func collectEditableFiles(under root: URL) -> [String] {
         var results: [String] = []
         let fm = FileManager.default
         guard let enumerator = fm.enumerator(
             at: root,
-            includingPropertiesForKeys: [.isRegularFileKey],
+            includingPropertiesForKeys: [.isRegularFileKey, .isDirectoryKey],
             options: [.skipsHiddenFiles]
         ) else { return [] }
 
         let rootPath = root.path
         for case let url as URL in enumerator {
-            guard url.pathExtension == "lux" else { continue }
-            // Skip deep build/vendor trees
             let rel = String(url.path.dropFirst(rootPath.count))
                 .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-            if rel.contains("/.") { continue }
-            if rel.hasPrefix("posix/") || rel.hasPrefix("apple/") || rel.contains("/.build/") {
+            let name = url.lastPathComponent
+            let isDir = (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
+
+            if Self.skipPathParts.contains(name) {
+                if isDir { enumerator.skipDescendants() }
                 continue
             }
+            // Lux monorepo: skip C/Swift trees when browsing the repo root.
+            if name == "posix" || name == "apple" || name == ".build" {
+                if isDir { enumerator.skipDescendants() }
+                continue
+            }
+            if isDir { continue }
+            let ext = url.pathExtension.lowercased()
+            guard Self.editableExtensions.contains(ext) else { continue }
             results.append(rel)
         }
         return results.sorted()
@@ -232,16 +263,21 @@ final class IDEViewModel {
 
     func createFile(named name: String? = nil, contents: String? = nil) {
         if isDirty { saveCurrent() }
-        var base = name ?? "script.lux"
-        if !base.hasSuffix(".lux") { base += ".lux" }
+        var base = (name ?? "script.lux").trimmingCharacters(in: .whitespacesAndNewlines)
+        if base.isEmpty { base = "script.lux" }
+        let ext = URL(fileURLWithPath: base).pathExtension.lowercased()
+        if ext.isEmpty || !Self.editableExtensions.contains(ext) {
+            base += ".lux"
+        }
+        let pathExt = URL(fileURLWithPath: base).pathExtension
+        let stem = URL(fileURLWithPath: base).deletingPathExtension().lastPathComponent
         var candidate = base
         var n = 2
         while files.contains(candidate) {
-            let stem = base.replacingOccurrences(of: ".lux", with: "")
-            candidate = "\(stem)\(n).lux"
+            candidate = "\(stem)\(n).\(pathExt)"
             n += 1
         }
-        let text = contents ?? "// \(candidate)\nprint \"hi\";\n"
+        let text = contents ?? defaultContents(for: candidate)
         let url = fileURL(candidate)
         try? FileManager.default.createDirectory(
             at: url.deletingLastPathComponent(),
@@ -254,6 +290,25 @@ final class IDEViewModel {
         isDirty = false
         errorLines = []
         status = "Created \(candidate)"
+    }
+
+    private func defaultContents(for name: String) -> String {
+        switch URL(fileURLWithPath: name).pathExtension.lowercased() {
+        case "py":
+            return "# \(name)\nprint(\"hi\")\n"
+        case "js", "mjs", "cjs":
+            return "// \(name)\nconsole.log(\"hi\");\n"
+        case "ts", "tsx", "jsx":
+            return "// \(name)\nexport {};\n"
+        case "md":
+            return "# \(name)\n\n"
+        case "json":
+            return "{\n}\n"
+        case "lux":
+            return "// \(name)\nprint \"hi\";\n"
+        default:
+            return "// \(name)\n"
+        }
     }
 
     func deleteSelected() {
@@ -315,6 +370,10 @@ final class IDEViewModel {
     }
 
     func formatSource() {
+        guard isLuxFile else {
+            status = "Format is Lux-only"
+            return
+        }
         let formatted = LuxFormatter.format(source)
         if formatted != source {
             source = formatted
@@ -326,6 +385,10 @@ final class IDEViewModel {
     }
 
     func lintSource() {
+        guard isLuxFile else {
+            status = "Lint is Lux-only"
+            return
+        }
         errorLines = []
         let errors = LuxLint.diagnose(source, sourceName: selectedFile ?? "editor.lux")
         if errors.isEmpty {
@@ -392,6 +455,10 @@ final class IDEViewModel {
 
     func run() {
         guard !isRunning else { return }
+        guard isLuxFile else {
+            status = "Run is Lux-only — use Cursor/terminal for Python & JS"
+            return
+        }
         saveCurrent()
         isRunning = true
         console = ""

@@ -39,10 +39,12 @@ struct ContentView: View {
                         }
                         .keyboardShortcut("k", modifiers: [.command, .shift])
                         .help("Chat (OpenAI-compatible)")
-                        Button("Format") { model.formatSource() }
-                            .keyboardShortcut("i", modifiers: [.command, .shift])
-                        Button("Lint") { model.lintSource() }
-                            .keyboardShortcut("l", modifiers: [.command, .shift])
+                        if model.isLuxFile {
+                            Button("Format") { model.formatSource() }
+                                .keyboardShortcut("i", modifiers: [.command, .shift])
+                            Button("Lint") { model.lintSource() }
+                                .keyboardShortcut("l", modifiers: [.command, .shift])
+                        }
                         Button {
                             showFind.toggle()
                         } label: {
@@ -60,15 +62,17 @@ struct ContentView: View {
                             }
                         }
                         #endif
-                        Button("Copy") { model.copyConsole() }
-                            .disabled(model.console.isEmpty)
-                        Button("Clear") { model.clearConsole() }
-                            .disabled(model.console.isEmpty)
-                        Button(model.isRunning ? "Running…" : "Run") {
-                            model.run()
+                        if model.isLuxFile {
+                            Button("Copy") { model.copyConsole() }
+                                .disabled(model.console.isEmpty)
+                            Button("Clear") { model.clearConsole() }
+                                .disabled(model.console.isEmpty)
+                            Button(model.isRunning ? "Running…" : "Run") {
+                                model.run()
+                            }
+                            .keyboardShortcut("r", modifiers: .command)
+                            .disabled(model.isRunning)
                         }
-                        .keyboardShortcut("r", modifiers: .command)
-                        .disabled(model.isRunning)
                     }
                 }
         }
@@ -110,8 +114,8 @@ struct ContentView: View {
                 model.status = "Open Folder failed: \(error.localizedDescription)"
             }
         }
-        .alert("New script", isPresented: $showingNewFile) {
-            TextField("name.lux", text: $newFileName)
+        .alert("New file", isPresented: $showingNewFile) {
+            TextField("name.lux / .py / .js …", text: $newFileName)
             Button("Create") {
                 model.createFile(named: newFileName)
                 newFileName = "script.lux"
@@ -171,14 +175,19 @@ struct ContentView: View {
 
     private var editorAndConsole: some View {
         GeometryReader { geo in
-            let consoleHeight = max(140, geo.size.height * consoleRatio)
-            let editorHeight = max(180, geo.size.height - consoleHeight - 16)
+            let showConsole = model.isLuxFile
+            let consoleHeight = showConsole ? max(140, geo.size.height * consoleRatio) : 0
+            let editorHeight = showConsole
+                ? max(180, geo.size.height - consoleHeight - 16)
+                : max(180, geo.size.height - 16)
 
             VStack(spacing: 8) {
                 editorPane
                     .frame(height: editorHeight)
-                consolePane
-                    .frame(height: consoleHeight)
+                if showConsole {
+                    consolePane
+                        .frame(height: consoleHeight)
+                }
             }
             .padding(12)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -242,6 +251,7 @@ struct ContentView: View {
                         set: { model.source = $0 }
                     ),
                     errorLines: model.errorLines,
+                    language: model.editorLanguage,
                     revealLine: $revealLine,
                     onChange: { model.markDirty() }
                 )
