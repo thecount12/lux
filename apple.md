@@ -122,9 +122,20 @@ Keep only what makes sense in a sandboxed Apple app environment:
 
 ---
 
+### Last (after providers / MCP / chat polish)
+*Intentionally parked — workarounds exist.*
+
+- [ ] **SSH / SFTP in LuxIDE** — browse + open/save over SSH (Keychain keys); macOS-first. iPad harder (no long-lived background SSH).
+  - **Until then:** **sshfs** (or similar) → **Open Folder…** on the mount.
+- [ ] **Git in LuxIDE** — macOS MVP first: branch + dirty status, stage/commit via system `git`. Push/pull/auth and iPad (**libgit2**) later.
+  - **Until then:** commit from Terminal / Cursor on the same folder (including sshfs mounts).
+
+---
+
 ## Next Immediate Steps
 1. Bedrock path (Lambda URL first; STS access/secret/token optional).
 2. MCP after providers feel stable — powerful, but bigger surface area.
 3. Optional: selection-only attach; resubmit last message.
 4. Optional: run Python/JS via external shell on macOS only (out of scope for now — edit only).
+5. **Last:** built-in SFTP + Git UI (sshfs + external git cover the gap).
 
