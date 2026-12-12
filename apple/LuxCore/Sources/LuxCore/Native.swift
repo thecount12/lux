@@ -1,4 +1,5 @@
 import CryptoKit
+import Darwin
 import Foundation
 
 /// Built-in native function (C `NativeFn` counterpart).
@@ -55,15 +56,40 @@ public enum SandboxFS {
         Thread.current.threadDictionary.removeObject(forKey: rootKey)
     }
 
-    /// Relative path of `url` under `root`, resolving `/var` ↔ `/private/var` so
-    /// iPad Documents listings don't drop the leading `D` (`ocuments/...`).
+    /// Canonical POSIX path (`realpath`), so `/var` and `/private/var` match.
+    public static func canonicalPath(_ url: URL) -> String {
+        url.withUnsafeFileSystemRepresentation { ptr in
+            guard let ptr else { return normalizePrivateVar(url.standardizedFileURL.path) }
+            var resolved = [CChar](repeating: 0, count: Int(PATH_MAX))
+            if realpath(ptr, &resolved) != nil {
+                return normalizePrivateVar(String(cString: resolved))
+            }
+            return normalizePrivateVar(url.standardizedFileURL.path)
+        }
+    }
+
+    private static func normalizePrivateVar(_ path: String) -> String {
+        if path == "/private/var" { return "/var" }
+        if path.hasPrefix("/private/var/") {
+            return String(path.dropFirst("/private".count))
+        }
+        if path == "/private/tmp" { return "/tmp" }
+        if path.hasPrefix("/private/tmp/") {
+            return String(path.dropFirst("/private".count))
+        }
+        return path
+    }
+
+    /// Relative path of `url` under `root`. Uses `realpath` so iPad Documents
+    /// listings keep the leading `D` (`Split.lux`, not `ocuments/Split.lux`).
     public static func relativePath(of url: URL, under root: URL) -> String? {
-        let rootPath = root.resolvingSymlinksInPath().standardizedFileURL.path
-        let filePath = url.resolvingSymlinksInPath().standardizedFileURL.path
+        let rootPath = canonicalPath(root)
+        let filePath = canonicalPath(url)
         if filePath == rootPath { return "" }
         let prefix = rootPath.hasSuffix("/") ? rootPath : rootPath + "/"
         guard filePath.hasPrefix(prefix) else { return nil }
-        return String(filePath.dropFirst(prefix.count))
+        let rel = String(filePath.dropFirst(prefix.count))
+        return rel.isEmpty ? nil : rel
     }
 
     /// Resolve a relative path under the project root. Rejects `..` escapes.

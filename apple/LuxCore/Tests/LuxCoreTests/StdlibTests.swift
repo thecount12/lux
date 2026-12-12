@@ -69,6 +69,34 @@ struct StdlibTests {
         try? FileManager.default.removeItem(at: tplURL)
     }
 
+    @Test("relativePath matches /var and /private/var")
+    func relativePathAliases() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("lux-rel-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let nested = root.appendingPathComponent("nested", isDirectory: true)
+        try FileManager.default.createDirectory(at: nested, withIntermediateDirectories: true)
+        let file = nested.appendingPathComponent("Split.lux")
+        try "print 1;\n".write(to: file, atomically: true, encoding: .utf8)
+
+        let unresolvedRoot = URL(fileURLWithPath: root.path)
+        let resolvedFile = URL(fileURLWithPath: file.resolvingSymlinksInPath().path)
+        #expect(SandboxFS.relativePath(of: resolvedFile, under: unresolvedRoot) == "nested/Split.lux")
+
+        let privateFile: URL
+        if file.path.hasPrefix("/var/") {
+            privateFile = URL(fileURLWithPath: "/private" + file.path)
+        } else if file.resolvingSymlinksInPath().path.hasPrefix("/private/var/") {
+            privateFile = file.resolvingSymlinksInPath()
+        } else {
+            privateFile = file
+        }
+        #expect(SandboxFS.relativePath(of: privateFile, under: unresolvedRoot) == "nested/Split.lux")
+        #expect(SandboxFS.relativePath(of: file, under: root) != "ocuments/Split.lux")
+    }
+
     @Test("strFind / strSplit / strSlice / strTrim / strStartsWithAt")
     func stringHelpers() {
         let (result, output) = run(#"""
