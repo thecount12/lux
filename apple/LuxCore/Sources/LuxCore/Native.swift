@@ -55,6 +55,17 @@ public enum SandboxFS {
         Thread.current.threadDictionary.removeObject(forKey: rootKey)
     }
 
+    /// Relative path of `url` under `root`, resolving `/var` ↔ `/private/var` so
+    /// iPad Documents listings don't drop the leading `D` (`ocuments/...`).
+    public static func relativePath(of url: URL, under root: URL) -> String? {
+        let rootPath = root.resolvingSymlinksInPath().standardizedFileURL.path
+        let filePath = url.resolvingSymlinksInPath().standardizedFileURL.path
+        if filePath == rootPath { return "" }
+        let prefix = rootPath.hasSuffix("/") ? rootPath : rootPath + "/"
+        guard filePath.hasPrefix(prefix) else { return nil }
+        return String(filePath.dropFirst(prefix.count))
+    }
+
     /// Resolve a relative path under the project root. Rejects `..` escapes.
     public static func resolve(_ relative: String) throws -> URL {
         let root = rootURL
@@ -121,6 +132,22 @@ enum NativeBootstrap {
                 default:
                     throw NativeError.message("len() expects a string or array.")
                 }
+            },
+            // String helpers — Character indices, matching Apple len() / str[i].
+            LuxNative(name: "strFind", arity: nil) { args in
+                try stringFind(args)
+            },
+            LuxNative(name: "strStartsWithAt", arity: 3) { args in
+                try stringStartsWithAt(args)
+            },
+            LuxNative(name: "strSlice", arity: 3) { args in
+                try stringSlice(args)
+            },
+            LuxNative(name: "strTrim", arity: 1) { args in
+                try stringTrim(args)
+            },
+            LuxNative(name: "strSplit", arity: 2) { args in
+                try stringSplit(args)
             },
             LuxNative(name: "readFile", arity: 1) { args in
                 guard case .string(let path) = args[0] else {
@@ -386,6 +413,102 @@ enum NativeBootstrap {
         case .class: return "class"
         case .instance: return "instance"
         }
+    }
+
+    // MARK: - String natives (posix strFind / strSplit / …)
+
+    private static func stringFind(_ args: [Value]) throws -> Value {
+        guard args.count >= 2, args.count <= 3,
+              case .string(let hay) = args[0],
+              case .string(let needle) = args[1] else {
+            return .nil
+        }
+        var start = 0
+        if args.count == 3 {
+            guard case .number(let n) = args[2] else { return .nil }
+            start = Int(n)
+        }
+        if start < 0 { start = 0 }
+        let chars = Array(hay)
+        if start > chars.count { return .number(-1) }
+        if needle.isEmpty { return .number(Double(start)) }
+        let nchars = Array(needle)
+        if nchars.count > chars.count - start { return .number(-1) }
+        let last = chars.count - nchars.count
+        if start > last { return .number(-1) }
+        for i in start...last {
+            if chars[i..<(i + nchars.count)].elementsEqual(nchars) {
+                return .number(Double(i))
+            }
+        }
+        return .number(-1)
+    }
+
+    private static func stringStartsWithAt(_ args: [Value]) throws -> Value {
+        guard case .string(let text) = args[0],
+              case .string(let pattern) = args[1],
+              case .number(let n) = args[2] else {
+            return .nil
+        }
+        let chars = Array(text)
+        let pchars = Array(pattern)
+        let index = Int(n)
+        if index < 0 || index > chars.count { return .bool(false) }
+        if pchars.isEmpty { return .bool(true) }
+        if index + pchars.count > chars.count { return .bool(false) }
+        return .bool(chars[index..<(index + pchars.count)].elementsEqual(pchars))
+    }
+
+    private static func stringSlice(_ args: [Value]) throws -> Value {
+        guard case .string(let text) = args[0],
+              case .number(let a) = args[1],
+              case .number(let b) = args[2] else {
+            return .nil
+        }
+        let chars = Array(text)
+        var start = Int(a)
+        var end = Int(b)
+        if start < 0 { start = 0 }
+        if end < 0 { end = 0 }
+        if start > chars.count { start = chars.count }
+        if end > chars.count { end = chars.count }
+        if end < start { end = start }
+        return .string(String(chars[start..<end]))
+    }
+
+    private static func stringTrim(_ args: [Value]) throws -> Value {
+        guard case .string(let text) = args[0] else { return .nil }
+        let ws: Set<Character> = [" ", "\t", "\n", "\r"]
+        var chars = Array(text)
+        while let first = chars.first, ws.contains(first) { chars.removeFirst() }
+        while let last = chars.last, ws.contains(last) { chars.removeLast() }
+        return .string(String(chars))
+    }
+
+    private static func stringSplit(_ args: [Value]) throws -> Value {
+        guard case .string(let text) = args[0],
+              case .string(let sep) = args[1] else {
+            return .nil
+        }
+        let chars = Array(text)
+        if sep.isEmpty {
+            return .array(LuxArray(chars.map { .string(String($0)) }))
+        }
+        let schars = Array(sep)
+        var parts: [Value] = []
+        var tokenStart = 0
+        var i = 0
+        while i <= chars.count - schars.count {
+            if chars[i..<(i + schars.count)].elementsEqual(schars) {
+                parts.append(.string(String(chars[tokenStart..<i])))
+                i += schars.count
+                tokenStart = i
+            } else {
+                i += 1
+            }
+        }
+        parts.append(.string(String(chars[tokenStart..<chars.count])))
+        return .array(LuxArray(parts))
     }
 }
 

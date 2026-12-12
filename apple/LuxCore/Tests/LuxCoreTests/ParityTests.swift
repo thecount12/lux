@@ -50,6 +50,13 @@ struct ParityTests {
         #expect(result == .ok)
     }
 
+    @Test("test_string_parse.lux")
+    func stringParse() {
+        let (result, output) = runFile("tests/test_string_parse.lux")
+        #expect(result == .ok)
+        #expect(output.contains("strSplit"))
+    }
+
     @Test("c28_methods.lux")
     func methods() {
         let (result, _) = runFile("tests/c28_methods.lux")

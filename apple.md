@@ -42,6 +42,7 @@ lux/
 ### 1.3 Stripped-Down Standard Library
 Keep only what makes sense in a sandboxed Apple app environment:
 - [x] **Core Runtime**: `typeof()`, `clock()`, `epoch()`, `len()` (no process-killing `exit()`).
+- [x] **String helpers**: `strFind` / `strStartsWithAt` / `strSlice` / `strTrim` / `strSplit` (Character indices, matching Apple `len` / `str[i]`).
 - [x] **File I/O**: `readFile` / `writeFile` / `appendFile` / `deleteFile` / `fileExists` / `listDir` scoped to Documents via `FileManager`.
 - [x] **JSON / XML**: `parseJSON` / `toJSON` via `JSONSerialization`; `parseXml(xml, tag)` tag extractor (posix parity).
 - [x] **Templates & Markdown**: `renderTemplate` (`{{ }}`, `{% for %}`) and `markdownToHtml` / `renderMarkdown` in `TextNatives.swift`.
@@ -68,7 +69,7 @@ Keep only what makes sense in a sandboxed Apple app environment:
 ### 2.2 Raw Lightweight Code Editor
 - [x] **Starter Editor**: Replaced by `CodeEditor` (`UITextView` / `NSTextView`) with monospaced font and autocorrect/smart-quotes off.
 - [x] **Syntax Highlighting**: `LuxHighlighter` colors keywords, strings, numbers, and `//` comments; compile-error lines get a red wash. Missing-`;` errors also print a console tip (`← missing semicolon?`).
-- [x] **Line numbers / Find / Export**: Gutter line numbers; ⌘F find bar; Export (macOS save panel) / Share (iOS).
+- [x] **Line numbers / Find / Export**: Gutter line numbers locked to editor scroll; ⌘F find bar; Export (macOS save panel) / Share (iOS). Highlighting no longer jumps a long file to the bottom when typing quotes/braces. Documents listings resolve `/var` vs `/private/var` so paths stay `hello.lux`, not `ocuments/hello.lux`.
 - [x] **macOS Open Project Folder**: Sidebar **Open Folder…** (⇧⌘O) points Lux at your posix repo — edit/run the same `examples/*.lux` / `tests/*.lux` files. **Documents** resets to the sandboxed folder.
 - [x] **Multi-language edit**: Sidebar also lists `.py` / `.js` / `.ts` / `.md` / etc. Light highlighting for Python & JS; console / Run / Format / Lint only for `.lux`.
 - [x] **iPad / visionOS Files picker**: Sidebar **Open Folder…** via `fileImporter` (Folders / iCloud Drive) with security-scoped bookmark restore; **Documents** resets sandbox root.

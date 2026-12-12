@@ -16,6 +16,7 @@ struct ContentView: View {
     @State private var revealLine: Int? = nil
     @State private var showingFolderPicker = false
     @State private var showingChat = false
+    @State private var editorScrollY: CGFloat = 0
 
     var body: some View {
         NavigationSplitView {
@@ -244,7 +245,11 @@ struct ContentView: View {
             }
 
             HStack(alignment: .top, spacing: 0) {
-                LineNumberGutter(source: model.source, errorLines: model.errorLines)
+                LineNumberGutter(
+                    source: model.source,
+                    errorLines: model.errorLines,
+                    scrollOffset: editorScrollY
+                )
                 CodeEditor(
                     text: Binding(
                         get: { model.source },
@@ -253,7 +258,8 @@ struct ContentView: View {
                     errorLines: model.errorLines,
                     language: model.editorLanguage,
                     revealLine: $revealLine,
-                    onChange: { model.markDirty() }
+                    onChange: { model.markDirty() },
+                    onScroll: { y in editorScrollY = y }
                 )
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -312,31 +318,33 @@ struct ContentView: View {
     }
 }
 
-/// Simple left gutter with 1-based line numbers.
+/// Line numbers locked to the editor scroll — they do not scroll independently.
 struct LineNumberGutter: View {
     let source: String
     var errorLines: Set<Int> = []
+    var scrollOffset: CGFloat = 0
 
     private var lineCount: Int {
         max(1, source.split(separator: "\n", omittingEmptySubsequences: false).count)
     }
 
     var body: some View {
-        ScrollView(.vertical, showsIndicators: false) {
-            VStack(alignment: .trailing, spacing: 0) {
-                ForEach(1...lineCount, id: \.self) { n in
-                    Text("\(n)")
-                        .font(.system(size: 13, design: .monospaced))
-                        .foregroundStyle(errorLines.contains(n) ? Color.red : Color.secondary)
-                        .frame(maxWidth: .infinity, alignment: .trailing)
-                        .padding(.trailing, 6)
-                        .frame(height: 18)
-                }
+        VStack(alignment: .trailing, spacing: 0) {
+            ForEach(1...lineCount, id: \.self) { n in
+                Text("\(n)")
+                    .font(.system(size: 13, design: .monospaced))
+                    .foregroundStyle(errorLines.contains(n) ? Color.red : Color.secondary)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .padding(.trailing, 6)
+                    .frame(height: 18)
             }
-            .padding(.top, 10)
-            .padding(.bottom, 10)
         }
-        .frame(width: 44)
+        .padding(.top, 8)
+        .padding(.bottom, 8)
+        .offset(y: -scrollOffset)
+        .frame(width: 44, alignment: .top)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .clipped()
         .background(Color.primary.opacity(0.04))
     }
 }

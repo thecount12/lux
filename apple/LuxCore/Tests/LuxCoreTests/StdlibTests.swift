@@ -69,6 +69,31 @@ struct StdlibTests {
         try? FileManager.default.removeItem(at: tplURL)
     }
 
+    @Test("strFind / strSplit / strSlice / strTrim / strStartsWithAt")
+    func stringHelpers() {
+        let (result, output) = run(#"""
+        var text = "alpha,beta,gamma";
+        print strFind(text, "beta");
+        print strFind(text, "beta", 7);
+        print strStartsWithAt(text, "beta", 6);
+        print strSlice(text, 6, 10);
+        print strTrim("  hi  ");
+        var parts = strSplit(text, ",");
+        print parts.length;
+        print parts[1];
+        var chars = strSplit("ab", "");
+        print chars.length;
+        """#)
+        #expect(result == .ok)
+        #expect(output.contains("6"))
+        #expect(output.contains("-1"))
+        #expect(output.contains("true"))
+        #expect(output.contains("beta"))
+        #expect(output.contains("hi"))
+        #expect(output.contains("3"))
+        #expect(output.contains("2"))
+    }
+
     @Test("missing semicolon surfaces compile error")
     func missingSemicolon() {
         let (result, _) = run("print 1\nprint 2;")
