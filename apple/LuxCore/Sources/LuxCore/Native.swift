@@ -1,4 +1,5 @@
 import CryptoKit
+import Darwin
 import Foundation
 
 /// Built-in native function (C `NativeFn` counterpart).
@@ -55,6 +56,42 @@ public enum SandboxFS {
         Thread.current.threadDictionary.removeObject(forKey: rootKey)
     }
 
+    /// Canonical POSIX path (`realpath`), so `/var` and `/private/var` match.
+    public static func canonicalPath(_ url: URL) -> String {
+        url.withUnsafeFileSystemRepresentation { ptr in
+            guard let ptr else { return normalizePrivateVar(url.standardizedFileURL.path) }
+            var resolved = [CChar](repeating: 0, count: Int(PATH_MAX))
+            if realpath(ptr, &resolved) != nil {
+                return normalizePrivateVar(String(cString: resolved))
+            }
+            return normalizePrivateVar(url.standardizedFileURL.path)
+        }
+    }
+
+    private static func normalizePrivateVar(_ path: String) -> String {
+        if path == "/private/var" { return "/var" }
+        if path.hasPrefix("/private/var/") {
+            return String(path.dropFirst("/private".count))
+        }
+        if path == "/private/tmp" { return "/tmp" }
+        if path.hasPrefix("/private/tmp/") {
+            return String(path.dropFirst("/private".count))
+        }
+        return path
+    }
+
+    /// Relative path of `url` under `root`. Uses `realpath` so iPad Documents
+    /// listings keep the leading `D` (`Split.lux`, not `ocuments/Split.lux`).
+    public static func relativePath(of url: URL, under root: URL) -> String? {
+        let rootPath = canonicalPath(root)
+        let filePath = canonicalPath(url)
+        if filePath == rootPath { return "" }
+        let prefix = rootPath.hasSuffix("/") ? rootPath : rootPath + "/"
+        guard filePath.hasPrefix(prefix) else { return nil }
+        let rel = String(filePath.dropFirst(prefix.count))
+        return rel.isEmpty ? nil : rel
+    }
+
     /// Resolve a relative path under the project root. Rejects `..` escapes.
     public static func resolve(_ relative: String) throws -> URL {
         let root = rootURL
@@ -80,6 +117,7 @@ enum NativeBootstrap {
             globals[native.name] = .native(native)
         }
         ServerBootstrap.install(into: &globals)
+        FileBootstrap.install(into: &globals)
     }
 
     static var allNatives: [LuxNative] {
@@ -112,6 +150,47 @@ enum NativeBootstrap {
                 }
                 return .nil
             },
+            LuxNative(name: "sleep", arity: 1) { args in
+                guard case .number(let seconds) = args[0] else { return .nil }
+                var s = seconds
+                if s < 0 { s = 0 }
+                if s > 86400 { s = 86400 }
+                Thread.sleep(forTimeInterval: s)
+                return .nil
+            },
+            LuxNative(name: "floor", arity: 1) { args in
+                guard case .number(let value) = args[0] else { return .nil }
+                return .number(Darwin.floor(value))
+            },
+            LuxNative(name: "abs", arity: 1) { args in
+                guard case .number(let value) = args[0] else { return .nil }
+                return .number(Darwin.fabs(value))
+            },
+            LuxNative(name: "ceil", arity: 1) { args in
+                guard case .number(let value) = args[0] else { return .nil }
+                return .number(Darwin.ceil(value))
+            },
+            LuxNative(name: "sqrt", arity: 1) { args in
+                guard case .number(let value) = args[0] else { return .nil }
+                return .number(Darwin.sqrt(value))
+            },
+            LuxNative(name: "log", arity: 1) { args in
+                guard case .number(let value) = args[0] else { return .nil }
+                return .number(Darwin.log(value))
+            },
+            LuxNative(name: "sin", arity: 1) { args in
+                guard case .number(let value) = args[0] else { return .nil }
+                return .number(Darwin.sin(value))
+            },
+            LuxNative(name: "cos", arity: 1) { args in
+                guard case .number(let value) = args[0] else { return .nil }
+                return .number(Darwin.cos(value))
+            },
+            LuxNative(name: "pow", arity: 2) { args in
+                guard case .number(let base) = args[0],
+                      case .number(let exp) = args[1] else { return .nil }
+                return .number(Darwin.pow(base, exp))
+            },
             LuxNative(name: "len", arity: 1) { args in
                 switch args[0] {
                 case .string(let s):
@@ -121,6 +200,69 @@ enum NativeBootstrap {
                 default:
                     throw NativeError.message("len() expects a string or array.")
                 }
+            },
+            LuxNative(name: "arrayIndexOf", arity: 2) { args in
+                guard case .array(let array) = args[0] else { return .nil }
+                let needle = args[1]
+                for i in 0..<array.elements.count where array.elements[i] == needle {
+                    return .number(Double(i))
+                }
+                return .number(-1)
+            },
+            LuxNative(name: "arrayContains", arity: 2) { args in
+                guard case .array(let array) = args[0] else { return .nil }
+                let needle = args[1]
+                return .bool(array.elements.contains(needle))
+            },
+            LuxNative(name: "arraySort", arity: 1) { args in
+                guard case .array(let array) = args[0] else { return .nil }
+                if array.elements.count < 2 { return args[0] }
+                for i in 0..<(array.elements.count - 1) {
+                    for j in 0..<(array.elements.count - 1 - i) {
+                        guard let cmp = compareValuesForSort(array.elements[j], array.elements[j + 1]) else {
+                            return .nil
+                        }
+                        if cmp > 0 {
+                            array.elements.swapAt(j, j + 1)
+                        }
+                    }
+                }
+                return args[0]
+            },
+            LuxNative(name: "arrayBinarySearch", arity: 2) { args in
+                guard case .array(let array) = args[0] else { return .nil }
+                let needle = args[1]
+                var left = 0
+                var right = array.elements.count - 1
+                while left <= right {
+                    let mid = left + (right - left) / 2
+                    guard let cmp = compareValuesForSort(array.elements[mid], needle) else {
+                        return .number(-1)
+                    }
+                    if cmp == 0 { return .number(Double(mid)) }
+                    if cmp < 0 {
+                        left = mid + 1
+                    } else {
+                        right = mid - 1
+                    }
+                }
+                return .number(-1)
+            },
+            // String helpers — Character indices, matching Apple len() / str[i].
+            LuxNative(name: "strFind", arity: nil) { args in
+                try stringFind(args)
+            },
+            LuxNative(name: "strStartsWithAt", arity: 3) { args in
+                try stringStartsWithAt(args)
+            },
+            LuxNative(name: "strSlice", arity: 3) { args in
+                try stringSlice(args)
+            },
+            LuxNative(name: "strTrim", arity: 1) { args in
+                try stringTrim(args)
+            },
+            LuxNative(name: "strSplit", arity: 2) { args in
+                try stringSplit(args)
             },
             LuxNative(name: "readFile", arity: 1) { args in
                 guard case .string(let path) = args[0] else {
@@ -178,6 +320,21 @@ enum NativeBootstrap {
                 }
                 let url = try SandboxFS.resolve(path)
                 return .bool(FileManager.default.fileExists(atPath: url.path))
+            },
+            LuxNative(name: "createDir", arity: 1) { args in
+                guard case .string(let path) = args[0] else { return .bool(false) }
+                let url: URL
+                do {
+                    url = try SandboxFS.resolve(path)
+                } catch {
+                    return .bool(false)
+                }
+                do {
+                    try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false)
+                    return .bool(true)
+                } catch {
+                    return .bool(false)
+                }
             },
             LuxNative(name: "listDir", arity: nil) { args in
                 let dir: URL
@@ -239,9 +396,11 @@ enum NativeBootstrap {
             LuxNative(name: "parseJSON", arity: 1) { args in
                 guard case .string(let text) = args[0],
                       let data = text.data(using: .utf8) else {
-                    throw NativeError.message("parseJSON() expects a string.")
+                    return .nil
                 }
-                let obj = try JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed])
+                guard let obj = try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed]) else {
+                    return .nil
+                }
                 return JSONBridge.fromJSON(obj)
             },
             LuxNative(name: "toJSON", arity: 1) { args in
@@ -387,9 +546,122 @@ enum NativeBootstrap {
         case .instance: return "instance"
         }
     }
+
+    // MARK: - String natives (posix strFind / strSplit / …)
+
+    private static func stringFind(_ args: [Value]) throws -> Value {
+        guard args.count >= 2, args.count <= 3,
+              case .string(let hay) = args[0],
+              case .string(let needle) = args[1] else {
+            return .nil
+        }
+        var start = 0
+        if args.count == 3 {
+            guard case .number(let n) = args[2] else { return .nil }
+            start = Int(n)
+        }
+        if start < 0 { start = 0 }
+        let chars = Array(hay)
+        if start > chars.count { return .number(-1) }
+        if needle.isEmpty { return .number(Double(start)) }
+        let nchars = Array(needle)
+        if nchars.count > chars.count - start { return .number(-1) }
+        let last = chars.count - nchars.count
+        if start > last { return .number(-1) }
+        for i in start...last {
+            if chars[i..<(i + nchars.count)].elementsEqual(nchars) {
+                return .number(Double(i))
+            }
+        }
+        return .number(-1)
+    }
+
+    private static func stringStartsWithAt(_ args: [Value]) throws -> Value {
+        guard case .string(let text) = args[0],
+              case .string(let pattern) = args[1],
+              case .number(let n) = args[2] else {
+            return .nil
+        }
+        let chars = Array(text)
+        let pchars = Array(pattern)
+        let index = Int(n)
+        if index < 0 || index > chars.count { return .bool(false) }
+        if pchars.isEmpty { return .bool(true) }
+        if index + pchars.count > chars.count { return .bool(false) }
+        return .bool(chars[index..<(index + pchars.count)].elementsEqual(pchars))
+    }
+
+    private static func stringSlice(_ args: [Value]) throws -> Value {
+        guard case .string(let text) = args[0],
+              case .number(let a) = args[1],
+              case .number(let b) = args[2] else {
+            return .nil
+        }
+        let chars = Array(text)
+        var start = Int(a)
+        var end = Int(b)
+        if start < 0 { start = 0 }
+        if end < 0 { end = 0 }
+        if start > chars.count { start = chars.count }
+        if end > chars.count { end = chars.count }
+        if end < start { end = start }
+        return .string(String(chars[start..<end]))
+    }
+
+    private static func stringTrim(_ args: [Value]) throws -> Value {
+        guard case .string(let text) = args[0] else { return .nil }
+        let ws: Set<Character> = [" ", "\t", "\n", "\r"]
+        var chars = Array(text)
+        while let first = chars.first, ws.contains(first) { chars.removeFirst() }
+        while let last = chars.last, ws.contains(last) { chars.removeLast() }
+        return .string(String(chars))
+    }
+
+    private static func stringSplit(_ args: [Value]) throws -> Value {
+        guard case .string(let text) = args[0],
+              case .string(let sep) = args[1] else {
+            return .nil
+        }
+        let chars = Array(text)
+        if sep.isEmpty {
+            return .array(LuxArray(chars.map { .string(String($0)) }))
+        }
+        let schars = Array(sep)
+        var parts: [Value] = []
+        var tokenStart = 0
+        var i = 0
+        while i <= chars.count - schars.count {
+            if chars[i..<(i + schars.count)].elementsEqual(schars) {
+                parts.append(.string(String(chars[tokenStart..<i])))
+                i += schars.count
+                tokenStart = i
+            } else {
+                i += 1
+            }
+        }
+        parts.append(.string(String(chars[tokenStart..<chars.count])))
+        return .array(LuxArray(parts))
+    }
+
+    private static func compareValuesForSort(_ a: Value, _ b: Value) -> Int? {
+        if case .number(let da) = a, case .number(let db) = b {
+            if da < db { return -1 }
+            if da > db { return 1 }
+            return 0
+        }
+        if case .string(let sa) = a, case .string(let sb) = b {
+            if sa < sb { return -1 }
+            if sa > sb { return 1 }
+            return 0
+        }
+        return nil
+    }
 }
 
 enum JSONBridge {
+    /// Shared class for `parseJSON` objects (posix names these `Object`).
+    static let objectClass = LuxClass(name: "Object")
+
     static func fromJSON(_ any: Any) -> Value {
         switch any {
         case let n as NSNumber:
@@ -403,7 +675,11 @@ enum JSONBridge {
         case let arr as [Any]:
             return .array(LuxArray(arr.map(fromJSON)))
         case let dict as [String: Any]:
-            return .dict(dict.mapValues(fromJSON))
+            let inst = LuxInstance(klass: objectClass)
+            for (key, value) in dict {
+                inst.fields[key] = fromJSON(value)
+            }
+            return .instance(inst)
         case is NSNull:
             return .nil
         default:

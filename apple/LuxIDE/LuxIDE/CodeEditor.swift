@@ -9,6 +9,7 @@ struct CodeEditor: NSViewRepresentable {
     var language: LuxHighlighter.Language = .lux
     @Binding var revealLine: Int?
     var onChange: () -> Void
+    var onScroll: ((CGFloat) -> Void)? = nil
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -18,6 +19,7 @@ struct CodeEditor: NSViewRepresentable {
         scroll.hasHorizontalScroller = true
         scroll.borderType = .noBorder
         scroll.drawsBackground = false
+        scroll.contentView.postsBoundsChangedNotifications = true
 
         let tv = NSTextView()
         tv.delegate = context.coordinator
@@ -51,6 +53,8 @@ struct CodeEditor: NSViewRepresentable {
 
         scroll.documentView = tv
         context.coordinator.textView = tv
+        context.coordinator.scrollView = scroll
+        context.coordinator.startScrollObserve()
         context.coordinator.applyHighlight(text: text, errorLines: errorLines)
         return scroll
     }
@@ -73,11 +77,31 @@ struct CodeEditor: NSViewRepresentable {
     final class Coordinator: NSObject, NSTextViewDelegate {
         var parent: CodeEditor
         weak var textView: NSTextView?
+        weak var scrollView: NSScrollView?
         var isEditing = false
         var lastErrorLines: Set<Int> = []
         var lastLanguage: LuxHighlighter.Language = .lux
+        private var scrollObserver: NSObjectProtocol?
 
         init(_ parent: CodeEditor) { self.parent = parent }
+
+        deinit {
+            if let scrollObserver {
+                NotificationCenter.default.removeObserver(scrollObserver)
+            }
+        }
+
+        func startScrollObserve() {
+            guard let clip = scrollView?.contentView else { return }
+            scrollObserver = NotificationCenter.default.addObserver(
+                forName: NSView.boundsDidChangeNotification,
+                object: clip,
+                queue: .main
+            ) { [weak self] _ in
+                guard let self, let clip = self.scrollView?.contentView else { return }
+                self.parent.onScroll?(clip.bounds.origin.y)
+            }
+        }
 
         func textDidBeginEditing(_ notification: Notification) { isEditing = true }
 
@@ -101,10 +125,15 @@ struct CodeEditor: NSViewRepresentable {
             lastErrorLines = errorLines
             lastLanguage = parent.language
             let selected = tv.selectedRanges
+            let origin = scrollView?.contentView.bounds.origin ?? .zero
             storage.setAttributedString(
                 LuxHighlighter.attributed(text, language: parent.language, errorLines: errorLines, fontSize: 13)
             )
             tv.selectedRanges = selected
+            if let scroll = scrollView {
+                scroll.contentView.scroll(to: origin)
+                scroll.reflectScrolledClipView(scroll.contentView)
+            }
         }
 
         func scrollToLine(_ line: Int) {
@@ -138,6 +167,7 @@ struct CodeEditor: UIViewRepresentable {
     var language: LuxHighlighter.Language = .lux
     @Binding var revealLine: Int?
     var onChange: () -> Void
+    var onScroll: ((CGFloat) -> Void)? = nil
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -151,10 +181,18 @@ struct CodeEditor: UIViewRepresentable {
         tv.smartQuotesType = .no
         tv.smartDashesType = .no
         tv.smartInsertDeleteType = .no
+        tv.alwaysBounceHorizontal = true
         #if !os(visionOS)
         tv.keyboardDismissMode = .interactive
         #endif
         tv.textContainerInset = UIEdgeInsets(top: 8, left: 6, bottom: 8, right: 6)
+        // Keep one source line = one visual row so the gutter stays aligned.
+        tv.textContainer.widthTracksTextView = false
+        tv.textContainer.lineBreakMode = .byClipping
+        tv.textContainer.size = CGSize(
+            width: CGFloat.greatestFiniteMagnitude,
+            height: CGFloat.greatestFiniteMagnitude
+        )
         let style = NSMutableParagraphStyle()
         style.minimumLineHeight = 18
         style.maximumLineHeight = 18
@@ -205,11 +243,16 @@ struct CodeEditor: UIViewRepresentable {
             textView.selectedRange = selected
         }
 
+        func scrollViewDidScroll(_ scrollView: UIScrollView) {
+            parent.onScroll?(scrollView.contentOffset.y)
+        }
+
         func applyHighlight(text: String, errorLines: Set<Int>) {
             guard let tv = textView else { return }
             lastErrorLines = errorLines
             lastLanguage = parent.language
             let selected = tv.selectedRange
+            let offset = tv.contentOffset
             tv.attributedText = LuxHighlighter.attributed(
                 text,
                 language: parent.language,
@@ -217,6 +260,11 @@ struct CodeEditor: UIViewRepresentable {
                 fontSize: 13
             )
             tv.selectedRange = selected
+            // Setting attributedText jumps UITextView to the end on long files.
+            tv.layoutIfNeeded()
+            let maxY = max(0, tv.contentSize.height - tv.bounds.height)
+            let y = min(max(0, offset.y), maxY)
+            tv.setContentOffset(CGPoint(x: offset.x, y: y), animated: false)
         }
 
         func scrollToLine(_ line: Int) {

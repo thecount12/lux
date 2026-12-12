@@ -41,9 +41,11 @@ lux/
 
 ### 1.3 Stripped-Down Standard Library
 Keep only what makes sense in a sandboxed Apple app environment:
-- [x] **Core Runtime**: `typeof()`, `clock()`, `epoch()`, `len()` (no process-killing `exit()`).
-- [x] **File I/O**: `readFile` / `writeFile` / `appendFile` / `deleteFile` / `fileExists` / `listDir` scoped to Documents via `FileManager`.
-- [x] **JSON / XML**: `parseJSON` / `toJSON` via `JSONSerialization`; `parseXml(xml, tag)` tag extractor (posix parity).
+- [x] **Core Runtime**: `typeof()`, `clock()`, `epoch()`, `sleep()`, math (`floor` / `abs` / `ceil` / `sqrt` / `pow` / `log` / `sin` / `cos`), `len()` (no process-killing `exit()`).
+- [x] **String helpers**: `strFind` / `strStartsWithAt` / `strSlice` / `strTrim` / `strSplit` (Character indices, matching Apple `len` / `str[i]`).
+- [x] **Array helpers**: `arrayIndexOf` / `arrayContains` / `arraySort` / `arrayBinarySearch` (all-number or all-string sort; in-place).
+- [x] **File I/O**: `readFile` / `writeFile` / `appendFile` / `deleteFile` / `fileExists` / `createDir` / `listDir` scoped to Documents via `FileManager`. **`File(path)`** with `.ok` / `.readLine()` / `.close()`.
+- [x] **JSON / XML**: `parseJSON` / `toJSON` via `JSONSerialization` (objects → instances, arrays → arrays, failure → nil); `parseXml(xml, tag)` tag extractor.
 - [x] **Templates & Markdown**: `renderTemplate` (`{{ }}`, `{% for %}`) and `markdownToHtml` / `renderMarkdown` in `TextNatives.swift`.
 - [x] **Crypto**: `sha256` / `hmacSha256` via Apple's `CryptoKit` (`SHA256`, `HMAC<SHA256>`).
 - [x] **HTTP Client**: `httpGet` / `httpPost` / `httpRequest` via `URLSession` (sync bridge).
@@ -68,7 +70,7 @@ Keep only what makes sense in a sandboxed Apple app environment:
 ### 2.2 Raw Lightweight Code Editor
 - [x] **Starter Editor**: Replaced by `CodeEditor` (`UITextView` / `NSTextView`) with monospaced font and autocorrect/smart-quotes off.
 - [x] **Syntax Highlighting**: `LuxHighlighter` colors keywords, strings, numbers, and `//` comments; compile-error lines get a red wash. Missing-`;` errors also print a console tip (`← missing semicolon?`).
-- [x] **Line numbers / Find / Export**: Gutter line numbers; ⌘F find bar; Export (macOS save panel) / Share (iOS).
+- [x] **Line numbers / Find / Export**: Gutter line numbers locked to editor scroll; ⌘F find bar; Export (macOS save panel) / Share (iOS). Highlighting no longer jumps a long file to the bottom when typing quotes/braces. Documents listings resolve `/var` vs `/private/var` so paths stay `hello.lux`, not `ocuments/hello.lux`.
 - [x] **macOS Open Project Folder**: Sidebar **Open Folder…** (⇧⌘O) points Lux at your posix repo — edit/run the same `examples/*.lux` / `tests/*.lux` files. **Documents** resets to the sandboxed folder.
 - [x] **Multi-language edit**: Sidebar also lists `.py` / `.js` / `.ts` / `.md` / etc. Light highlighting for Python & JS; console / Run / Format / Lint only for `.lux`.
 - [x] **iPad / visionOS Files picker**: Sidebar **Open Folder…** via `fileImporter` (Folders / iCloud Drive) with security-scoped bookmark restore; **Documents** resets sandbox root.
@@ -77,7 +79,7 @@ Keep only what makes sense in a sandboxed Apple app environment:
 ---
 
 ## Phase 3: Cross-Platform Polish & Parity
-- [x] **Test Suite**: 57 LuxCore tests including parity runners for `tests/basicoop.lux`, `closure.lux`, `c28_methods.lux`, etc.
+- [x] **Test Suite**: LuxCore tests including parity runners for `tests/basicoop.lux`, `closure.lux`, `c28_methods.lux`, `test_json.lux`, `test_array_algorithms.lux`, `test_file_readline.lux`.
 - [x] **macOS / iOS / visionOS builds**: All three schemes build.
 - [x] **Developer Tools**: `LuxFormatter` / `LuxLint` in LuxCore; IDE **Format** (⇧⌘I) and **Lint** (⇧⌘L) toolbar buttons; also `formatLux()` native.
 

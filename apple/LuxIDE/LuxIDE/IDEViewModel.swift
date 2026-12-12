@@ -222,10 +222,10 @@ final class IDEViewModel {
             options: [.skipsHiddenFiles]
         ) else { return [] }
 
-        let rootPath = root.path
         for case let url as URL in enumerator {
-            let rel = String(url.path.dropFirst(rootPath.count))
-                .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+            guard let rel = SandboxFS.relativePath(of: url, under: root), !rel.isEmpty else {
+                continue
+            }
             let name = url.lastPathComponent
             let isDir = (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
 
