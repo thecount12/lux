@@ -58,7 +58,7 @@ struct StdlibTests {
         {% for x in items %}[{{ x }}]{% endfor %}
         """.write(to: tplURL, atomically: true, encoding: .utf8)
 
-        // Build ctx via JSON → dict
+        // Build ctx via JSON → Object instance
         let (result, output) = run(#"""
         var ctx = parseJSON("{\"name\":\"Lux\",\"items\":[\"a\",\"b\"]}");
         print renderTemplate("t_apple.tpl", ctx);
@@ -120,6 +120,44 @@ struct StdlibTests {
         #expect(output.contains("hi"))
         #expect(output.contains("3"))
         #expect(output.contains("2"))
+    }
+
+    @Test("sleep math array helpers createDir parseJSON instances")
+    func parityStdlib() throws {
+        let dirName = "parity_dir_\(UUID().uuidString)"
+        defer {
+            if let url = try? SandboxFS.resolve(dirName) {
+                try? FileManager.default.removeItem(at: url)
+            }
+        }
+        let (result, output) = run("""
+        print floor(3.9);
+        print ceil(3.1);
+        print abs(-4);
+        print sqrt(9);
+        print pow(2, 3);
+        var nums = [3, 1, 2];
+        arraySort(nums);
+        print nums[0];
+        print arrayIndexOf(nums, 2);
+        print arrayContains(nums, 9);
+        print arrayBinarySearch(nums, 2);
+        print createDir("\(dirName)");
+        print createDir("\(dirName)");
+        var o = parseJSON("{\\"name\\":\\"Lux\\"}");
+        print o.name;
+        print parseJSON("not-json") == nil;
+        var missing = File("no_such_parity_file.txt");
+        print missing.ok;
+        """)
+        #expect(result == .ok)
+        #expect(output.contains("3"))
+        #expect(output.contains("4"))
+        #expect(output.contains("8"))
+        #expect(output.contains("1"))
+        #expect(output.contains("true"))
+        #expect(output.contains("false"))
+        #expect(output.contains("Lux"))
     }
 
     @Test("missing semicolon surfaces compile error")

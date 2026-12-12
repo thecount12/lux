@@ -225,7 +225,7 @@ struct VMTests {
         var a = parseJSON("[10,20]");
         print a[1];
         var o = parseJSON("{\"a\":1}");
-        print o["a"];
+        print o.a;
         """#)
         #expect(result == .ok)
         #expect(output == "[1,2]\n7\n20\n1\n")

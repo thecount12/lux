@@ -117,6 +117,7 @@ enum NativeBootstrap {
             globals[native.name] = .native(native)
         }
         ServerBootstrap.install(into: &globals)
+        FileBootstrap.install(into: &globals)
     }
 
     static var allNatives: [LuxNative] {
@@ -149,6 +150,47 @@ enum NativeBootstrap {
                 }
                 return .nil
             },
+            LuxNative(name: "sleep", arity: 1) { args in
+                guard case .number(let seconds) = args[0] else { return .nil }
+                var s = seconds
+                if s < 0 { s = 0 }
+                if s > 86400 { s = 86400 }
+                Thread.sleep(forTimeInterval: s)
+                return .nil
+            },
+            LuxNative(name: "floor", arity: 1) { args in
+                guard case .number(let value) = args[0] else { return .nil }
+                return .number(Darwin.floor(value))
+            },
+            LuxNative(name: "abs", arity: 1) { args in
+                guard case .number(let value) = args[0] else { return .nil }
+                return .number(Darwin.fabs(value))
+            },
+            LuxNative(name: "ceil", arity: 1) { args in
+                guard case .number(let value) = args[0] else { return .nil }
+                return .number(Darwin.ceil(value))
+            },
+            LuxNative(name: "sqrt", arity: 1) { args in
+                guard case .number(let value) = args[0] else { return .nil }
+                return .number(Darwin.sqrt(value))
+            },
+            LuxNative(name: "log", arity: 1) { args in
+                guard case .number(let value) = args[0] else { return .nil }
+                return .number(Darwin.log(value))
+            },
+            LuxNative(name: "sin", arity: 1) { args in
+                guard case .number(let value) = args[0] else { return .nil }
+                return .number(Darwin.sin(value))
+            },
+            LuxNative(name: "cos", arity: 1) { args in
+                guard case .number(let value) = args[0] else { return .nil }
+                return .number(Darwin.cos(value))
+            },
+            LuxNative(name: "pow", arity: 2) { args in
+                guard case .number(let base) = args[0],
+                      case .number(let exp) = args[1] else { return .nil }
+                return .number(Darwin.pow(base, exp))
+            },
             LuxNative(name: "len", arity: 1) { args in
                 switch args[0] {
                 case .string(let s):
@@ -158,6 +200,53 @@ enum NativeBootstrap {
                 default:
                     throw NativeError.message("len() expects a string or array.")
                 }
+            },
+            LuxNative(name: "arrayIndexOf", arity: 2) { args in
+                guard case .array(let array) = args[0] else { return .nil }
+                let needle = args[1]
+                for i in 0..<array.elements.count where array.elements[i] == needle {
+                    return .number(Double(i))
+                }
+                return .number(-1)
+            },
+            LuxNative(name: "arrayContains", arity: 2) { args in
+                guard case .array(let array) = args[0] else { return .nil }
+                let needle = args[1]
+                return .bool(array.elements.contains(needle))
+            },
+            LuxNative(name: "arraySort", arity: 1) { args in
+                guard case .array(let array) = args[0] else { return .nil }
+                if array.elements.count < 2 { return args[0] }
+                for i in 0..<(array.elements.count - 1) {
+                    for j in 0..<(array.elements.count - 1 - i) {
+                        guard let cmp = compareValuesForSort(array.elements[j], array.elements[j + 1]) else {
+                            return .nil
+                        }
+                        if cmp > 0 {
+                            array.elements.swapAt(j, j + 1)
+                        }
+                    }
+                }
+                return args[0]
+            },
+            LuxNative(name: "arrayBinarySearch", arity: 2) { args in
+                guard case .array(let array) = args[0] else { return .nil }
+                let needle = args[1]
+                var left = 0
+                var right = array.elements.count - 1
+                while left <= right {
+                    let mid = left + (right - left) / 2
+                    guard let cmp = compareValuesForSort(array.elements[mid], needle) else {
+                        return .number(-1)
+                    }
+                    if cmp == 0 { return .number(Double(mid)) }
+                    if cmp < 0 {
+                        left = mid + 1
+                    } else {
+                        right = mid - 1
+                    }
+                }
+                return .number(-1)
             },
             // String helpers — Character indices, matching Apple len() / str[i].
             LuxNative(name: "strFind", arity: nil) { args in
@@ -232,6 +321,21 @@ enum NativeBootstrap {
                 let url = try SandboxFS.resolve(path)
                 return .bool(FileManager.default.fileExists(atPath: url.path))
             },
+            LuxNative(name: "createDir", arity: 1) { args in
+                guard case .string(let path) = args[0] else { return .bool(false) }
+                let url: URL
+                do {
+                    url = try SandboxFS.resolve(path)
+                } catch {
+                    return .bool(false)
+                }
+                do {
+                    try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false)
+                    return .bool(true)
+                } catch {
+                    return .bool(false)
+                }
+            },
             LuxNative(name: "listDir", arity: nil) { args in
                 let dir: URL
                 if args.isEmpty {
@@ -292,9 +396,11 @@ enum NativeBootstrap {
             LuxNative(name: "parseJSON", arity: 1) { args in
                 guard case .string(let text) = args[0],
                       let data = text.data(using: .utf8) else {
-                    throw NativeError.message("parseJSON() expects a string.")
+                    return .nil
                 }
-                let obj = try JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed])
+                guard let obj = try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed]) else {
+                    return .nil
+                }
                 return JSONBridge.fromJSON(obj)
             },
             LuxNative(name: "toJSON", arity: 1) { args in
@@ -536,9 +642,26 @@ enum NativeBootstrap {
         parts.append(.string(String(chars[tokenStart..<chars.count])))
         return .array(LuxArray(parts))
     }
+
+    private static func compareValuesForSort(_ a: Value, _ b: Value) -> Int? {
+        if case .number(let da) = a, case .number(let db) = b {
+            if da < db { return -1 }
+            if da > db { return 1 }
+            return 0
+        }
+        if case .string(let sa) = a, case .string(let sb) = b {
+            if sa < sb { return -1 }
+            if sa > sb { return 1 }
+            return 0
+        }
+        return nil
+    }
 }
 
 enum JSONBridge {
+    /// Shared class for `parseJSON` objects (posix names these `Object`).
+    static let objectClass = LuxClass(name: "Object")
+
     static func fromJSON(_ any: Any) -> Value {
         switch any {
         case let n as NSNumber:
@@ -552,7 +675,11 @@ enum JSONBridge {
         case let arr as [Any]:
             return .array(LuxArray(arr.map(fromJSON)))
         case let dict as [String: Any]:
-            return .dict(dict.mapValues(fromJSON))
+            let inst = LuxInstance(klass: objectClass)
+            for (key, value) in dict {
+                inst.fields[key] = fromJSON(value)
+            }
+            return .instance(inst)
         case is NSNull:
             return .nil
         default:

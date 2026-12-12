@@ -57,6 +57,31 @@ struct ParityTests {
         #expect(output.contains("strSplit"))
     }
 
+    @Test("test_array_algorithms.lux")
+    func arrayAlgorithms() {
+        let (result, output) = runFile("tests/test_array_algorithms.lux")
+        #expect(result == .ok)
+        #expect(output.contains("=== Complete ==="))
+    }
+
+    @Test("test_file_readline.lux")
+    func fileReadline() {
+        let (result, output) = runFile("tests/test_file_readline.lux")
+        #expect(result == .ok)
+        #expect(output.contains("test_file_readline ok"))
+    }
+
+    @Test("test_json.lux")
+    func jsonParity() {
+        defer {
+            try? FileManager.default.removeItem(at: repoRoot.appendingPathComponent("save.json"))
+            try? FileManager.default.removeItem(at: repoRoot.appendingPathComponent("config.json"))
+        }
+        let (result, output) = runFile("tests/test_json.lux")
+        #expect(result == .ok)
+        #expect(output.contains("JSON Test Suite"))
+    }
+
     @Test("c28_methods.lux")
     func methods() {
         let (result, _) = runFile("tests/c28_methods.lux")
