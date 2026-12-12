@@ -185,13 +185,16 @@ struct ContentView: View {
             VStack(spacing: 8) {
                 editorPane
                     .frame(height: editorHeight)
+                    .clipped()
                 if showConsole {
                     consolePane
                         .frame(height: consoleHeight)
+                        .clipped()
                 }
             }
             .padding(12)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .clipped()
         }
         .background(backgroundColor)
     }
@@ -244,25 +247,32 @@ struct ContentView: View {
                 }
             }
 
-            HStack(alignment: .top, spacing: 0) {
-                LineNumberGutter(
-                    source: model.source,
-                    errorLines: model.errorLines,
-                    scrollOffset: editorScrollY
-                )
-                CodeEditor(
-                    text: Binding(
-                        get: { model.source },
-                        set: { model.source = $0 }
-                    ),
-                    errorLines: model.errorLines,
-                    language: model.editorLanguage,
-                    revealLine: $revealLine,
-                    onChange: { model.markDirty() },
-                    onScroll: { y in editorScrollY = y }
-                )
+            GeometryReader { pane in
+                HStack(alignment: .top, spacing: 0) {
+                    LineNumberGutter(
+                        source: model.source,
+                        errorLines: model.errorLines,
+                        scrollOffset: editorScrollY
+                    )
+                    .frame(width: 44, height: pane.size.height, alignment: .top)
+                    .clipped()
+                    CodeEditor(
+                        text: Binding(
+                            get: { model.source },
+                            set: { model.source = $0 }
+                        ),
+                        errorLines: model.errorLines,
+                        language: model.editorLanguage,
+                        revealLine: $revealLine,
+                        onChange: { model.markDirty() },
+                        onScroll: { y in editorScrollY = y }
+                    )
+                    .frame(width: max(0, pane.size.width - 44), height: pane.size.height)
+                    .clipped()
+                }
+                .frame(width: pane.size.width, height: pane.size.height, alignment: .top)
+                .clipped()
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Color.primary.opacity(0.06))
             .clipShape(RoundedRectangle(cornerRadius: 8))
             .overlay(
