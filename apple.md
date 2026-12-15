@@ -43,12 +43,13 @@ lux/
 Keep only what makes sense in a sandboxed Apple app environment:
 - [x] **Core Runtime**: `typeof()`, `clock()`, `epoch()`, `sleep()`, math (`floor` / `abs` / `ceil` / `sqrt` / `pow` / `log` / `sin` / `cos`), `len()` (no process-killing `exit()`).
 - [x] **String helpers**: `strFind` / `strStartsWithAt` / `strSlice` / `strTrim` / `strSplit` (Character indices, matching Apple `len` / `str[i]`).
+- [x] **Forms**: `urlDecode` / `parseForm` (objects → instances) / `getField` (instances and dicts).
 - [x] **Array helpers**: `arrayIndexOf` / `arrayContains` / `arraySort` / `arrayBinarySearch` (all-number or all-string sort; in-place).
 - [x] **File I/O**: `readFile` / `writeFile` / `appendFile` / `deleteFile` / `fileExists` / `createDir` / `listDir` scoped to Documents via `FileManager`. **`File(path)`** with `.ok` / `.readLine()` / `.close()`.
-- [x] **JSON / XML**: `parseJSON` / `toJSON` via `JSONSerialization` (objects → instances, arrays → arrays, failure → nil); `parseXml(xml, tag)` tag extractor.
+- [x] **JSON / XML / CSV**: `parseJSON` / `toJSON` via `JSONSerialization` (objects → instances, arrays → arrays, failure → nil); `parseXml(xml, tag)` tag extractor; `parseCSV(text, [sep])`.
 - [x] **Templates & Markdown**: `renderTemplate` (`{{ }}`, `{% for %}`) and `markdownToHtml` / `renderMarkdown` in `TextNatives.swift`.
 - [x] **Crypto**: `sha256` / `hmacSha256` via Apple's `CryptoKit` (`SHA256`, `HMAC<SHA256>`).
-- [x] **HTTP Client**: `httpGet` / `httpPost` / `httpRequest` via `URLSession` (sync bridge).
+- [x] **HTTP Client**: `httpGet` / `httpPost` / `httpPut` / `httpRequest` via `URLSession` (sync bridge).
 - [x] **SQLite**: `dbConnect("sqlite", path)` / `dbQuery` / `dbClose` via system `libsqlite3`, Documents-sandboxed.
 - [x] **HTTP Server**: `httpServe` / `httpStop`; **`Server(port)`** with `.get` / `.post` / `.use(middleware)` / `.static` / `.start` / `.handle` / `.stop`. Middleware signature `fun(req, res, next)`.
 - [x] **Vhost (Apple)**: `server.vhost(host, root)`, Host header on `req.host`, `getHost` / `postHost`. `server.workers(n)` is a no-op (no fork on iOS/iPadOS); samples that call it still run.
@@ -79,7 +80,7 @@ Keep only what makes sense in a sandboxed Apple app environment:
 ---
 
 ## Phase 3: Cross-Platform Polish & Parity
-- [x] **Test Suite**: LuxCore tests including parity runners for `tests/basicoop.lux`, `closure.lux`, `c28_methods.lux`, `test_json.lux`, `test_array_algorithms.lux`, `test_file_readline.lux`.
+- [x] **Test Suite**: LuxCore tests including parity runners for `tests/basicoop.lux`, `closure.lux`, `c28_methods.lux`, `test_json.lux`, `test_array_algorithms.lux`, `test_file_readline.lux`, `test_form_decode.lux`.
 - [x] **macOS / iOS / visionOS builds**: All three schemes build.
 - [x] **Developer Tools**: `LuxFormatter` / `LuxLint` in LuxCore; IDE **Format** (⇧⌘I) and **Lint** (⇧⌘L) toolbar buttons; also `formatLux()` native.
 

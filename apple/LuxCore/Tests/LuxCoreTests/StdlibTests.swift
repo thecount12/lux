@@ -160,6 +160,29 @@ struct StdlibTests {
         #expect(output.contains("Lux"))
     }
 
+    @Test("parseCSV getField and httpPut docs")
+    func csvAndFields() {
+        let (result, output) = run(#"""
+        var rows = parseCSV("a, b\n\"c,d\",e");
+        print rows.length;
+        print rows[0][1];
+        print rows[1][0];
+        var tsv = parseCSV("x\ty", "\t");
+        print tsv[0][1];
+        var o = parseJSON("{\"name\":\"Lux\"}");
+        print getField(o, "name");
+        print getField(o, "missing") == nil;
+        print parseCSV(nil) == nil;
+        """#)
+        #expect(result == .ok)
+        #expect(output.contains("2"))
+        #expect(output.contains("b"))
+        #expect(output.contains("c,d"))
+        #expect(output.contains("y"))
+        #expect(output.contains("Lux"))
+        #expect(output.contains("true"))
+    }
+
     @Test("missing semicolon surfaces compile error")
     func missingSemicolon() {
         let (result, _) = run("print 1\nprint 2;")
