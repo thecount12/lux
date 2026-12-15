@@ -71,6 +71,13 @@ struct ParityTests {
         #expect(output.contains("test_file_readline ok"))
     }
 
+    @Test("test_form_decode.lux")
+    func formDecode() {
+        let (result, output) = runFile("tests/test_form_decode.lux")
+        #expect(result == .ok)
+        #expect(output.contains("form decode ok"))
+    }
+
     @Test("test_json.lux")
     func jsonParity() {
         defer {

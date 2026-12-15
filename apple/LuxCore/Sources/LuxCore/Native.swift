@@ -264,6 +264,38 @@ enum NativeBootstrap {
             LuxNative(name: "strSplit", arity: 2) { args in
                 try stringSplit(args)
             },
+            LuxNative(name: "urlDecode", arity: 1) { args in
+                guard case .string(let text) = args[0] else { return .nil }
+                return .string(urlDecodeString(text))
+            },
+            LuxNative(name: "parseForm", arity: 1) { args in
+                guard case .string(let body) = args[0] else { return .nil }
+                return parseFormBody(body)
+            },
+            LuxNative(name: "getField", arity: 2) { args in
+                guard case .string(let name) = args[1] else { return .nil }
+                switch args[0] {
+                case .instance(let inst):
+                    return inst.fields[name] ?? .nil
+                case .dict(let dict):
+                    return dict[name] ?? .nil
+                default:
+                    return .nil
+                }
+            },
+            LuxNative(name: "parseCSV", arity: nil) { args in
+                guard !args.isEmpty, args.count <= 2, case .string(let text) = args[0] else {
+                    return .nil
+                }
+                var sep: Character = ","
+                if args.count == 2, case .nil = args[1] {
+                    // default comma
+                } else if args.count == 2 {
+                    guard case .string(let s) = args[1], let first = s.first else { return .nil }
+                    sep = first
+                }
+                return parseCSVText(text, sep: sep)
+            },
             LuxNative(name: "readFile", arity: 1) { args in
                 guard case .string(let path) = args[0] else {
                     throw NativeError.message("readFile() expects a string path.")
@@ -423,6 +455,13 @@ enum NativeBootstrap {
                     throw NativeError.message("httpPost(url, body) expects strings.")
                 }
                 return try HTTPBridge.request(method: "POST", urlString: urlString, body: body, headers: nil)
+            },
+            LuxNative(name: "httpPut", arity: 2) { args in
+                guard case .string(let urlString) = args[0],
+                      case .string(let body) = args[1] else {
+                    return .nil
+                }
+                return try HTTPBridge.request(method: "PUT", urlString: urlString, body: body, headers: nil)
             },
             // httpRequest(method, url, [body], [headersDict])
             LuxNative(name: "httpRequest", arity: nil) { args in
@@ -641,6 +680,144 @@ enum NativeBootstrap {
         }
         parts.append(.string(String(chars[tokenStart..<chars.count])))
         return .array(LuxArray(parts))
+    }
+
+    // MARK: - Form / CSV (posix urlDecode / parseForm / parseCSV)
+
+    private static func hexNibble(_ c: UInt8) -> Int? {
+        switch c {
+        case UInt8(ascii: "0")...UInt8(ascii: "9"):
+            return Int(c - UInt8(ascii: "0"))
+        case UInt8(ascii: "a")...UInt8(ascii: "f"):
+            return Int(c - UInt8(ascii: "a") + 10)
+        case UInt8(ascii: "A")...UInt8(ascii: "F"):
+            return Int(c - UInt8(ascii: "A") + 10)
+        default:
+            return nil
+        }
+    }
+
+    private static func urlDecodeBytes(_ bytes: [UInt8]) -> [UInt8] {
+        var out: [UInt8] = []
+        out.reserveCapacity(bytes.count)
+        var i = 0
+        while i < bytes.count {
+            let c = bytes[i]
+            if c == UInt8(ascii: "+") {
+                out.append(UInt8(ascii: " "))
+                i += 1
+            } else if c == UInt8(ascii: "%"), i + 2 < bytes.count,
+                      let hi = hexNibble(bytes[i + 1]),
+                      let lo = hexNibble(bytes[i + 2]) {
+                out.append(UInt8((hi << 4) | lo))
+                i += 3
+            } else {
+                out.append(c)
+                i += 1
+            }
+        }
+        return out
+    }
+
+    private static func urlDecodeString(_ text: String) -> String {
+        String(decoding: urlDecodeBytes(Array(text.utf8)), as: UTF8.self)
+    }
+
+    private static func parseFormBody(_ body: String) -> Value {
+        let inst = LuxInstance(klass: JSONBridge.objectClass)
+        let bytes = Array(body.utf8)
+        var i = 0
+        while i < bytes.count {
+            let start = i
+            while i < bytes.count, bytes[i] != UInt8(ascii: "&") { i += 1 }
+            let partEnd = i
+            if i < bytes.count, bytes[i] == UInt8(ascii: "&") { i += 1 }
+            if partEnd == start { continue }
+
+            var eq = start
+            while eq < partEnd, bytes[eq] != UInt8(ascii: "=") { eq += 1 }
+            let keyBytes = Array(bytes[start..<eq])
+            var valBytes: [UInt8] = []
+            if eq < partEnd {
+                valBytes = Array(bytes[(eq + 1)..<partEnd])
+            }
+            let key = String(decoding: urlDecodeBytes(keyBytes), as: UTF8.self)
+            let value = String(decoding: urlDecodeBytes(valBytes), as: UTF8.self)
+            if !key.isEmpty {
+                inst.fields[key] = .string(value)
+            }
+        }
+        return .instance(inst)
+    }
+
+    private static func isAsciiWhitespace(_ c: Character) -> Bool {
+        c == " " || c == "\t" || c == "\n" || c == "\r"
+    }
+
+    private static func csvTrim(_ field: String) -> String {
+        let chars = Array(field)
+        var start = 0
+        var end = chars.count
+        while start < end, isAsciiWhitespace(chars[start]) { start += 1 }
+        while end > start, isAsciiWhitespace(chars[end - 1]) { end -= 1 }
+        return String(chars[start..<end])
+    }
+
+    private static func parseCSVText(_ text: String, sep: Character) -> Value {
+        let chars = Array(text)
+        var rows: [Value] = []
+        var row: [Value] = []
+        var field = ""
+        var inQuotes = false
+        var i = 0
+        while i < chars.count {
+            let ch = chars[i]
+            if ch == "\r" {
+                i += 1
+                continue
+            }
+            if inQuotes {
+                if ch == "\"" {
+                    if i + 1 < chars.count, chars[i + 1] == "\"" {
+                        field.append("\"")
+                        i += 2
+                        continue
+                    }
+                    inQuotes = false
+                    i += 1
+                    continue
+                }
+                field.append(ch)
+                i += 1
+                continue
+            }
+            if ch == "\"" {
+                inQuotes = true
+                i += 1
+                continue
+            }
+            if ch == sep {
+                row.append(.string(csvTrim(field)))
+                field = ""
+                i += 1
+                continue
+            }
+            if ch == "\n" {
+                row.append(.string(csvTrim(field)))
+                field = ""
+                rows.append(.array(LuxArray(row)))
+                row = []
+                i += 1
+                continue
+            }
+            field.append(ch)
+            i += 1
+        }
+        if !field.isEmpty || !row.isEmpty {
+            row.append(.string(csvTrim(field)))
+            rows.append(.array(LuxArray(row)))
+        }
+        return .array(LuxArray(rows))
     }
 
     private static func compareValuesForSort(_ a: Value, _ b: Value) -> Int? {
