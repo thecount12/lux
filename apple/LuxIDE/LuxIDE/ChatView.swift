@@ -230,115 +230,150 @@ struct ChatSettingsView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section("Endpoint") {
-                    TextField("Base URL", text: $chat.baseURL)
-                        #if os(iOS) || os(visionOS)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        #endif
-                    Text("Use `http://10.0.0.22:11434/v1` for Ollama (must include `/v1`).")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                Section("Model") {
-                    TextField("Model name", text: $chat.model)
-                        #if os(iOS) || os(visionOS)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        #endif
-                    if !chat.availableModels.isEmpty {
-                        Picker("From server", selection: $chat.model) {
-                            ForEach(chat.availableModels, id: \.self) { name in
-                                Text(name).tag(name)
-                            }
-                        }
+            settingsForm
+                .navigationTitle("Chat settings")
+                #if os(iOS) || os(visionOS)
+                .navigationBarTitleDisplayMode(.inline)
+                #endif
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { dismiss() }
                     }
-                    Button {
+                }
+                .onAppear {
+                    if chat.availableModels.isEmpty {
                         chat.refreshModels()
-                    } label: {
-                        if chat.isLoadingModels {
-                            Text("Loading models…")
-                        } else {
-                            Text("Refresh models")
+                    }
+                }
+        }
+        #if os(macOS)
+        .frame(width: 520, height: 560)
+        #endif
+    }
+
+    private var settingsForm: some View {
+        Form {
+            Section("Endpoint") {
+                wideField("Base URL", text: $chat.baseURL, prompt: "http://host:11434/v1")
+                Text("Use `http://10.0.0.22:11434/v1` for Ollama (must include `/v1`).")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            Section("Model") {
+                wideField("Model name", text: $chat.model, prompt: "model name")
+                if !chat.availableModels.isEmpty {
+                    Picker("From server", selection: $chat.model) {
+                        ForEach(chat.availableModels, id: \.self) { name in
+                            Text(name).tag(name)
                         }
                     }
-                    .disabled(chat.isLoadingModels)
-                    if !chat.modelsError.isEmpty {
-                        Text(chat.modelsError)
-                            .font(.caption)
-                            .foregroundStyle(.red)
-                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                Section("API key") {
-                    SecureField("optional for Ollama; required for OpenAI", text: $chat.apiKey)
-                    Text("Stored in Keychain. Leave blank for LAN Ollama.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                Section("Context") {
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack {
-                            Text("History budget")
-                            Spacer()
-                            Text(chat.contextBudgetLabel)
-                                .foregroundStyle(.secondary)
-                                .monospacedDigit()
-                        }
-                        Slider(
-                            value: Binding(
-                                get: { Double(chat.contextBudgetChars) },
-                                set: { chat.contextBudgetChars = Int($0) }
-                            ),
-                            in: 4_000...128_000,
-                            step: 2_000
-                        )
-                        Text("Older messages drop first when the thread exceeds this size. Defaults are lower on iPad.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    HStack {
-                        Text("Max tokens")
-                        Spacer()
-                        TextField("0 = default", value: $chat.maxTokens, format: .number)
-                            .multilineTextAlignment(.trailing)
-                            .frame(width: 100)
-                            #if os(iOS) || os(visionOS)
-                            .keyboardType(.numberPad)
-                            #endif
-                    }
-                    HStack {
-                        Text("num_ctx (Ollama)")
-                        Spacer()
-                        TextField("0 = omit", value: $chat.numCtx, format: .number)
-                            .multilineTextAlignment(.trailing)
-                            .frame(width: 100)
-                            #if os(iOS) || os(visionOS)
-                            .keyboardType(.numberPad)
-                            #endif
-                    }
-                    Text("For big local models, set num_ctx (e.g. 8192 / 32768) to match how you run Ollama.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .navigationTitle("Chat settings")
-            #if os(iOS) || os(visionOS)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
-                }
-            }
-            .onAppear {
-                if chat.availableModels.isEmpty {
+                Button {
                     chat.refreshModels()
+                } label: {
+                    if chat.isLoadingModels {
+                        Text("Loading models…")
+                    } else {
+                        Text("Refresh models")
+                    }
                 }
+                .disabled(chat.isLoadingModels)
+                if !chat.modelsError.isEmpty {
+                    Text(chat.modelsError)
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            Section("API key") {
+                wideSecureField("API key", text: $chat.apiKey, prompt: "optional for Ollama")
+                Text("Stored in Keychain. Leave blank for LAN Ollama.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            Section("Context") {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Text("History budget")
+                        Spacer()
+                        Text(chat.contextBudgetLabel)
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
+                    }
+                    Slider(
+                        value: Binding(
+                            get: { Double(chat.contextBudgetChars) },
+                            set: { chat.contextBudgetChars = Int($0) }
+                        ),
+                        in: 4_000...128_000,
+                        step: 2_000
+                    )
+                    Text("Older messages drop first when the thread exceeds this size. Defaults are lower on iPad.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                numberRow("Max tokens", prompt: "0 = default", value: $chat.maxTokens)
+                numberRow("num_ctx (Ollama)", prompt: "0 = omit", value: $chat.numCtx)
+                Text("For big local models, set num_ctx (e.g. 8192 / 32768) to match how you run Ollama.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
         #if os(macOS)
-        .frame(minWidth: 440, minHeight: 420)
+        // Default macOS Form is a label | value split. Long prompts were eating the
+        // row and leaving a few characters of field on the right (or off-screen).
+        .formStyle(.grouped)
         #endif
+    }
+
+    private func wideField(_ title: String, text: Binding<String>, prompt: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            TextField(prompt, text: text)
+                #if os(macOS)
+                .textFieldStyle(.roundedBorder)
+                #endif
+                #if os(iOS) || os(visionOS)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                #endif
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func wideSecureField(_ title: String, text: Binding<String>, prompt: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            SecureField(prompt, text: text)
+                #if os(macOS)
+                .textFieldStyle(.roundedBorder)
+                #endif
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func numberRow(_ title: String, prompt: String, value: Binding<Int>) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            TextField(prompt, value: value, format: .number)
+                #if os(macOS)
+                .textFieldStyle(.roundedBorder)
+                #endif
+                #if os(iOS) || os(visionOS)
+                .keyboardType(.numberPad)
+                #endif
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

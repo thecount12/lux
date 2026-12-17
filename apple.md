@@ -41,7 +41,7 @@ lux/
 
 ### 1.3 Stripped-Down Standard Library
 Keep only what makes sense in a sandboxed Apple app environment:
-- [x] **Core Runtime**: `typeof()`, `clock()`, `epoch()`, `sleep()`, math (`floor` / `abs` / `ceil` / `sqrt` / `pow` / `log` / `sin` / `cos`), `len()` (no process-killing `exit()`).
+- [x] **Core Runtime**: `typeof()`, `clock()`, `epoch()`, `sleep()`, `args()`, `getenv()`, math (`floor` / `abs` / `ceil` / `sqrt` / `pow` / `log` / `sin` / `cos`), `len()` (no process-killing `exit()`).
 - [x] **String helpers**: `strFind` / `strStartsWithAt` / `strSlice` / `strTrim` / `strSplit` (Character indices, matching Apple `len` / `str[i]`).
 - [x] **Forms**: `urlDecode` / `parseForm` (objects → instances) / `getField` (instances and dicts).
 - [x] **Array helpers**: `arrayIndexOf` / `arrayContains` / `arraySort` / `arrayBinarySearch` (all-number or all-string sort; in-place).
@@ -49,7 +49,7 @@ Keep only what makes sense in a sandboxed Apple app environment:
 - [x] **JSON / XML / CSV**: `parseJSON` / `toJSON` via `JSONSerialization` (objects → instances, arrays → arrays, failure → nil); `parseXml(xml, tag)` tag extractor; `parseCSV(text, [sep])`.
 - [x] **Templates & Markdown**: `renderTemplate` (`{{ }}`, `{% for %}`) and `markdownToHtml` / `renderMarkdown` in `TextNatives.swift`.
 - [x] **Crypto**: `sha256` / `hmacSha256` via Apple's `CryptoKit` (`SHA256`, `HMAC<SHA256>`).
-- [x] **HTTP Client**: `httpGet` / `httpPost` / `httpPut` / `httpRequest` via `URLSession` (sync bridge).
+- [x] **HTTP Client**: `httpGet` / `httpPost` / `httpPut` / `httpRequest` / `httpStat` / `httpStream` via `URLSession` (sync bridge). `httpStat.reused` is always false on Apple (no CURL handle cache).
 - [x] **SQLite**: `dbConnect("sqlite", path)` / `dbQuery` / `dbClose` via system `libsqlite3`, Documents-sandboxed.
 - [x] **HTTP Server**: `httpServe` / `httpStop`; **`Server(port)`** with `.get` / `.post` / `.use(middleware)` / `.static` / `.start` / `.handle` / `.stop`. Middleware signature `fun(req, res, next)`.
 - [x] **Vhost (Apple)**: `server.vhost(host, root)`, Host header on `req.host`, `getHost` / `postHost`. `server.workers(n)` is a no-op (no fork on iOS/iPadOS); samples that call it still run.
