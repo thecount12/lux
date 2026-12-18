@@ -22,6 +22,9 @@ public final class VM: @unchecked Sendable {
 
     public var onOutput: (String) -> Void
 
+    /// Script argv after the script path (posix `args()`). Empty in the IDE / default runs.
+    public var scriptArgs: [String] = []
+
     /// Serializes interpret + HTTP handler re-entry (Server routes).
     /// Recursive so a handler can run while `start()` is still under `run()`'s lock.
     let lock = NSRecursiveLock()
@@ -112,6 +115,15 @@ public final class VM: @unchecked Sendable {
             return .runtimeError(runtimeErrorMessage ?? "Handler call failed.")
         }
         return execute()
+    }
+
+    /// Like `callFunction`, then pops the Lux return value on success.
+    func callFunctionValue(_ callee: Value, arguments: [Value]) -> (InterpretResult, Value) {
+        let result = callFunction(callee, arguments: arguments)
+        if case .ok = result {
+            return (result, stack.isEmpty ? .nil : pop())
+        }
+        return (result, .nil)
     }
 
     // MARK: - Stack

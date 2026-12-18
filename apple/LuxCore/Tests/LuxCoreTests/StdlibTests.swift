@@ -183,6 +183,91 @@ struct StdlibTests {
         #expect(output.contains("true"))
     }
 
+    @Test("args and getenv")
+    func argsAndGetenv() {
+        setenv("LUX_APPLE_TEST_ENV", "hello-lux", 1)
+        defer { unsetenv("LUX_APPLE_TEST_ENV") }
+
+        SandboxFS.resetToDocuments()
+        var output = ""
+        let vm = VM(onOutput: { output += $0 })
+        vm.scriptArgs = ["alpha", "beta"]
+        let result = vm.interpret(#"""
+        print args().length;
+        print args()[0];
+        print args()[1];
+        print getenv("LUX_APPLE_TEST_ENV");
+        print getenv("LUX_APPLE_TEST_ENV_MISSING") == nil;
+        """#)
+        #expect(result == .ok)
+        #expect(output.contains("2"))
+        #expect(output.contains("alpha"))
+        #expect(output.contains("beta"))
+        #expect(output.contains("hello-lux"))
+        #expect(output.contains("true"))
+    }
+
+    @Test("httpStat and httpStream against local httpServe")
+    func httpStatAndStream() throws {
+        SandboxFS.resetToDocuments()
+        defer {
+            LuxHTTPServer.stop()
+            SandboxFS.resetToDocuments()
+        }
+        let root = SandboxFS.rootURL
+        let ndjson = root.appendingPathComponent("stream_ndjson.txt")
+        try "{\"n\":1}\n{\"n\":2}\r\n\n{\"n\":3}".write(to: ndjson, atomically: true, encoding: .utf8)
+        defer { try? FileManager.default.removeItem(at: ndjson) }
+
+        let port = 18771
+        var output = ""
+        let vm = VM(onOutput: { output += $0 })
+        let start = vm.interpret("print httpServe(\(port));")
+        #expect(start == .ok)
+        #expect(LuxHTTPServer.isRunning)
+
+        let result = vm.interpret(#"""
+        var r = httpStat("GET", "http://127.0.0.1:\#(port)/stream_ndjson.txt", nil, nil);
+        print r.status;
+        print r.error == nil;
+        print r.bytes > 0;
+        print r.reused == false;
+
+        var lines = [];
+        fun onLine(line) {
+            lines[lines.length] = line;
+        }
+        var ok = httpStream("GET", "http://127.0.0.1:\#(port)/stream_ndjson.txt", nil, nil, onLine);
+        print ok;
+        print lines.length;
+        print lines[0];
+        print lines[1];
+        print lines[2];
+
+        var n = 0;
+        fun stopEarly(line) {
+            n = n + 1;
+            return false;
+        }
+        ok = httpStream("GET", "http://127.0.0.1:\#(port)/stream_ndjson.txt", nil, nil, stopEarly);
+        print ok;
+        print n;
+
+        print httpStream("GET", "http://127.0.0.1:1/no_such_stream.txt", nil, nil, onLine) == nil;
+        print httpStream("GET", "http://127.0.0.1:\#(port)/stream_ndjson.txt", nil, nil) == nil;
+        """#)
+        #expect(result == .ok)
+        #expect(output.contains("200"))
+        #expect(output.contains("{\"n\":1}"))
+        #expect(output.contains("{\"n\":2}"))
+        #expect(output.contains("{\"n\":3}"))
+        #expect(output.contains("true"))
+
+        let stop = vm.interpret("print httpStop();")
+        #expect(stop == .ok)
+        #expect(!LuxHTTPServer.isRunning)
+    }
+
     @Test("missing semicolon surfaces compile error")
     func missingSemicolon() {
         let (result, _) = run("print 1\nprint 2;")

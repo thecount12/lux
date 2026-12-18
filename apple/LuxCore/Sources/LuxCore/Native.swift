@@ -128,6 +128,17 @@ enum NativeBootstrap {
             LuxNative(name: "epoch", arity: 0) { _ in
                 .number(Date().timeIntervalSince1970)
             },
+            LuxNative(name: "args", arity: 0) { _ in
+                guard let vm = NativeHost.current else {
+                    return .array(LuxArray())
+                }
+                return .array(LuxArray(vm.scriptArgs.map { Value.string($0) }))
+            },
+            LuxNative(name: "getenv", arity: 1) { args in
+                guard case .string(let name) = args[0] else { return .nil }
+                guard let value = getenv(name) else { return .nil }
+                return .string(String(cString: value))
+            },
             LuxNative(name: "typeof", arity: 1) { args in
                 .string(typeName(args[0]))
             },
@@ -488,6 +499,70 @@ enum NativeBootstrap {
                     urlString: urlString,
                     body: body,
                     headers: headers
+                )
+            },
+            // httpStat(method, url, [body], [headers]) -> HttpStat instance
+            LuxNative(name: "httpStat", arity: nil) { args in
+                guard args.count >= 2, args.count <= 4,
+                      case .string(let method) = args[0],
+                      case .string(let urlString) = args[1] else {
+                    return HTTPBridge.makeHttpStat(status: 0, ms: 0, bytes: 0, error: "arity", reused: false)
+                }
+                var body: String?
+                if args.count >= 3, case .nil = args[2] {
+                    body = nil
+                } else if args.count >= 3 {
+                    guard case .string(let s) = args[2] else {
+                        return HTTPBridge.makeHttpStat(status: 0, ms: 0, bytes: 0, error: "bad body", reused: false)
+                    }
+                    body = s
+                }
+                var headers: [String: String]?
+                if args.count >= 4, case .nil = args[3] {
+                    headers = nil
+                } else if args.count >= 4 {
+                    guard let map = HTTPBridge.headerMap(args[3]) else {
+                        return HTTPBridge.makeHttpStat(status: 0, ms: 0, bytes: 0, error: "bad headers", reused: false)
+                    }
+                    headers = map
+                }
+                return HTTPBridge.stat(method: method, urlString: urlString, body: body, headers: headers)
+            },
+            // httpStream(method, url, body, headers, onLine) -> true or nil
+            LuxNative(name: "httpStream", arity: nil) { args in
+                guard args.count == 5,
+                      case .string(let method) = args[0],
+                      case .string(let urlString) = args[1] else {
+                    return .nil
+                }
+                let onLine = args[4]
+                switch onLine {
+                case .closure, .function, .native, .boundMethod:
+                    break
+                default:
+                    return .nil
+                }
+                var body: String?
+                switch args[2] {
+                case .nil: body = nil
+                case .string(let s): body = s
+                default: return .nil
+                }
+                var headers: [String: String]?
+                switch args[3] {
+                case .nil: headers = nil
+                default:
+                    guard let map = HTTPBridge.headerMap(args[3]) else { return .nil }
+                    headers = map
+                }
+                guard let vm = NativeHost.current else { return .nil }
+                return HTTPBridge.stream(
+                    method: method,
+                    urlString: urlString,
+                    body: body,
+                    headers: headers,
+                    onLine: onLine,
+                    vm: vm
                 )
             },
             LuxNative(name: "sha256", arity: 1) { args in
@@ -887,6 +962,8 @@ enum JSONBridge {
 }
 
 enum HTTPBridge {
+    static let httpStatClass = LuxClass(name: "HttpStat")
+
     static func headerMap(_ value: Value) -> [String: String]? {
         switch value {
         case .nil:
@@ -908,16 +985,30 @@ enum HTTPBridge {
         }
     }
 
-    static func request(
+    static func makeHttpStat(
+        status: Int,
+        ms: Double,
+        bytes: Double,
+        error: String?,
+        reused: Bool
+    ) -> Value {
+        let inst = LuxInstance(klass: httpStatClass)
+        inst.fields["status"] = .number(Double(status))
+        inst.fields["ms"] = .number(ms)
+        inst.fields["bytes"] = .number(bytes)
+        inst.fields["error"] = error.map { Value.string($0) } ?? .nil
+        inst.fields["reused"] = .bool(reused)
+        return .instance(inst)
+    }
+
+    private static func buildRequest(
         method: String,
-        urlString: String,
+        url: URL,
         body: String?,
-        headers: [String: String]?
-    ) throws -> Value {
-        guard let url = URL(string: urlString) else {
-            return .nil
-        }
-        var req = URLRequest(url: url, timeoutInterval: 30)
+        headers: [String: String]?,
+        timeout: TimeInterval
+    ) -> URLRequest {
+        var req = URLRequest(url: url, timeoutInterval: timeout)
         req.httpMethod = method
         req.setValue("lux/apple", forHTTPHeaderField: "User-Agent")
         if let body {
@@ -931,24 +1022,120 @@ enum HTTPBridge {
                 req.setValue(v, forHTTPHeaderField: k)
             }
         }
+        return req
+    }
 
+    private static func perform(_ req: URLRequest) -> (Data?, URLResponse?, Error?) {
         final class Box: @unchecked Sendable {
             var data: Data?
+            var response: URLResponse?
             var error: Error?
         }
         let box = Box()
         let sem = DispatchSemaphore(value: 0)
-        URLSession.shared.dataTask(with: req) { data, _, error in
+        URLSession.shared.dataTask(with: req) { data, response, error in
             box.data = data
+            box.response = response
             box.error = error
             sem.signal()
         }.resume()
         sem.wait()
+        return (box.data, box.response, box.error)
+    }
 
-        if box.error != nil { return .nil }
-        guard let data = box.data, let text = String(data: data, encoding: .utf8) else {
+    static func request(
+        method: String,
+        urlString: String,
+        body: String?,
+        headers: [String: String]?
+    ) throws -> Value {
+        guard let url = URL(string: urlString) else {
+            return .nil
+        }
+        let req = buildRequest(method: method, url: url, body: body, headers: headers, timeout: 30)
+        let (data, _, error) = perform(req)
+        if error != nil { return .nil }
+        guard let data, let text = String(data: data, encoding: .utf8) else {
             return .nil
         }
         return .string(text)
+    }
+
+    /// Discards body contents after counting bytes (posix httpStat).
+    static func stat(
+        method: String,
+        urlString: String,
+        body: String?,
+        headers: [String: String]?
+    ) -> Value {
+        guard let url = URL(string: urlString) else {
+            return makeHttpStat(status: 0, ms: 0, bytes: 0, error: "bad url", reused: false)
+        }
+        let req = buildRequest(method: method, url: url, body: body, headers: headers, timeout: 30)
+        let start = Date()
+        let (data, response, error) = perform(req)
+        let ms = Date().timeIntervalSince(start) * 1000.0
+        let bytes = Double(data?.count ?? 0)
+        if let error {
+            return makeHttpStat(status: 0, ms: ms, bytes: bytes, error: error.localizedDescription, reused: false)
+        }
+        let status = (response as? HTTPURLResponse)?.statusCode
+            ?? (url.isFileURL && data != nil ? 200 : 0)
+        // URLSession does not expose CURL-style connection reuse; always false on Apple.
+        return makeHttpStat(status: status, ms: ms, bytes: bytes, error: nil, reused: false)
+    }
+
+    /// Fetch body, then call `onLine(line)` for each non-empty line (NDJSON / SSE).
+    static func stream(
+        method: String,
+        urlString: String,
+        body: String?,
+        headers: [String: String]?,
+        onLine: Value,
+        vm: VM
+    ) -> Value {
+        guard let url = URL(string: urlString) else { return .nil }
+        let req = buildRequest(method: method, url: url, body: body, headers: headers, timeout: 600)
+        let (data, _, error) = perform(req)
+        if error != nil { return .nil }
+        guard let data else { return .nil }
+        let text = String(decoding: data, as: UTF8.self)
+
+        var lineStart = text.startIndex
+        var i = text.startIndex
+        var aborted = false
+        var failed = false
+
+        func emit(_ raw: Substring) {
+            guard !aborted, !failed else { return }
+            var line = String(raw)
+            while line.hasSuffix("\r") { line.removeLast() }
+            if line.isEmpty { return }
+            let (ir, ret) = vm.callFunctionValue(onLine, arguments: [.string(line)])
+            if case .runtimeError = ir {
+                failed = true
+                aborted = true
+                return
+            }
+            if case .bool(false) = ret {
+                aborted = true
+            }
+        }
+
+        while i < text.endIndex {
+            if text[i] == "\n" {
+                emit(text[lineStart..<i])
+                i = text.index(after: i)
+                lineStart = i
+                if aborted { break }
+                continue
+            }
+            i = text.index(after: i)
+        }
+        if !aborted, lineStart < text.endIndex {
+            emit(text[lineStart..<text.endIndex])
+        }
+        if failed { return .nil }
+        return .bool(true)
     }
 }
